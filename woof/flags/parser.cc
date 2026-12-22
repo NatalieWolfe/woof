@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/flags/parse.h"
 #include "woof/flags/flag_registry.h"
 
 namespace woof {
@@ -132,14 +133,17 @@ void apply_config_maps(
 }
 
 // Parses CLI tokens, updating flags at CLI source and clearing resolved
-// conflicts.
+// conflicts. Populates absl_args (preserving "--" for Abseil) and
+// result.remaining_args.
 void parse_cli_tokens(
     int argc,
     char* argv[],
     std::ostream& help_out,
     std::set<std::string>& conflicts,
+    std::vector<char*>& absl_args,
     parse_flags_result& result) {
   if (argc <= 0 || argv == nullptr) return;
+  absl_args.push_back(argv[0]);
   result.remaining_args.push_back(argv[0]);
 
   bool stop_parsing = false;
@@ -147,11 +151,13 @@ void parse_cli_tokens(
   for (int index = 1; index < argc; ++index) {
     const std::string_view token(argv[index]);
     if (stop_parsing) {
+      absl_args.push_back(argv[index]);
       result.remaining_args.push_back(argv[index]);
       continue;
     }
     if (token == "--") {
       stop_parsing = true;
+      absl_args.push_back(argv[index]);
       continue;
     }
     if (token == "--help" || token == "-h") {
@@ -163,6 +169,7 @@ void parse_cli_tokens(
       continue;
     }
     if (!token.starts_with("--") || token.size() <= 2) {
+      absl_args.push_back(argv[index]);
       result.remaining_args.push_back(argv[index]);
       continue;
     }
@@ -178,6 +185,7 @@ void parse_cli_tokens(
             name, value, flags_internal::flag_value_source::CLI);
         conflicts.erase(std::string(name));
       } else {
+        absl_args.push_back(argv[index]);
         result.remaining_args.push_back(argv[index]);
       }
       continue;
@@ -238,6 +246,7 @@ void parse_cli_tokens(
       if (matched_negation) continue;
     }
 
+    absl_args.push_back(argv[index]);
     result.remaining_args.push_back(argv[index]);
   }
 }
@@ -288,9 +297,17 @@ try_parse_flags(int argc, char* argv[], std::ostream& help_out) {
   std::set<std::string> conflicts;
   apply_config_maps(configs, true, conflicts);
 
+  std::vector<char*> absl_args;
   parse_flags_result result;
-  parse_cli_tokens(argc, argv, help_out, conflicts, result);
-  if (!result.help_requested) throw_on_conflicts(conflicts);
+  parse_cli_tokens(argc, argv, help_out, conflicts, absl_args, result);
+  if (!result.help_requested) {
+    throw_on_conflicts(conflicts);
+    if (!absl_args.empty()) {
+      const int remaining_argc = static_cast<int>(absl_args.size());
+      result.remaining_args =
+          absl::ParseCommandLine(remaining_argc, absl_args.data());
+    }
+  }
   return result;
 }
 
