@@ -1,0 +1,8 @@
+bazel-*
+MODULE.bazel.lock
+secrets*
+.env
+.terraform
+*.tfstate
+*.tfstate.backup
+*kubeconfig.yaml
