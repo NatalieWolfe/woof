@@ -12,7 +12,6 @@ line wrapping.
 
 - **Full test suite**: `bazel test //...` (CI runs
   `bazel test --config=ci //...` with `--compilation_mode=opt`).
-- **Foundation smoke test**: `bazel test //:foundation_smoke_test`.
 - **Formatting** (`.github/workflows/ci.yml`):
   `find . -name "*.cc" -o -name "*.h" |
   xargs -r clang-format-20 --dry-run --Werror`
