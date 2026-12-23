@@ -124,7 +124,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        "//woof/context:context",
+        "//woof/context",
     ],
 )
 
@@ -136,7 +136,7 @@ cc_test(
         ":credentials_provider",
         "//woof/co:inline_scheduler",
         "//woof/co:sync_wait",
-        "//woof/context:context",
+        "//woof/context",
         "//woof/context:context_container",
         "//woof/context:context_registry",
         "@googletest//:gtest_main",
