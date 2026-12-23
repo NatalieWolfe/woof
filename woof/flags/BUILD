@@ -71,10 +71,19 @@ cc_library(
     name = "scoped_override",
     srcs = ["scoped_override.cc"],
     hdrs = ["scoped_override.h"],
-    visibility = ["//woof:__subpackages__"],
     deps = [
         ":fixed_string",
         ":flag_registry",
+    ],
+)
+
+cc_test(
+    name = "scoped_override_test",
+    size = "small",
+    srcs = ["scoped_override_test.cc"],
+    deps = [
+        ":flags",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -87,15 +96,5 @@ cc_library(
         ":flag_registry",
         ":parser",
         ":scoped_override",
-    ],
-)
-
-cc_test(
-    name = "scoped_override_test",
-    size = "small",
-    srcs = ["scoped_override_test.cc"],
-    deps = [
-        ":flags",
-        "@googletest//:gtest_main",
     ],
 )
