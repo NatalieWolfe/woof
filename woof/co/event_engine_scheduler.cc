@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <utility>
 
-#include <grpc/event_engine/event_engine.h>
+#include "grpc/event_engine/event_engine.h"
 
 namespace woof::co {
 namespace {

@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <thread>
 
-#include <gtest/gtest.h>
+#include "gtest/gtest.h"
 
 #include "woof/co/scheduler.h"
 
