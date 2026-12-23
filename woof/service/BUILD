@@ -149,7 +149,7 @@ cc_library(
     hdrs = ["rpc_observer.h"],
     visibility = ["//visibility:public"],
     deps = [
-        "//woof/context:context",
+        "//woof/context",
         "//woof/errors:status",
     ],
 )
@@ -162,7 +162,7 @@ cc_test(
         ":rpc_observer",
         "//woof/co:inline_scheduler",
         "//woof/co:sync_wait",
-        "//woof/context:context",
+        "//woof/context",
         "//woof/context:context_container",
         "//woof/context:context_registry",
         "//woof/errors:status",
