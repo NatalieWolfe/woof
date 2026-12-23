@@ -32,7 +32,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        "//woof/context:context",
+        "//woof/context",
     ],
 )
 
