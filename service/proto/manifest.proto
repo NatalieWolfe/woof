@@ -1,0 +1,17 @@
+edition = "2024";
+
+package woof;
+
+enum NodeType {
+  NODE_TYPE_UNSPECIFIED = 0;
+  EXECUTABLE = 1;
+  LIBRARY = 2;
+}
+
+message Manifest {
+  string package = 1;
+  NodeType type = 2;
+  string service = 3;
+  repeated string dep_packages = 4;
+  repeated string declared_flags = 5;
+}
