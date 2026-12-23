@@ -1,3 +1,4 @@
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include "examples/echo/proto/example_service.pb.h"
@@ -9,38 +10,40 @@
 namespace woof::example {
 namespace {
 
-TEST(EchoHandlerTest, EchoesWithConfigPrefix) {
+using ::testing::Property;
+
+class EchoHandlerTest : public ::testing::Test {
+protected:
+  void SetUp() override { _server.attach_service<example_service>(); }
+
+  EchoResponse call(const EchoRequest& request) {
+    return _server.call<example_service::echo>(request);
+  }
+
+  woof::testing::test_server _server;
+};
+
+TEST_F(EchoHandlerTest, EchoesWithConfigPrefix) {
   woof::apply_config_flags();
-  woof::testing::test_server server;
-  server.attach_service<example_service>();
 
   EchoRequest request;
   request.set_in("hello");
 
-  const EchoResponse response = server.call<example_service::echo>(request);
-  EXPECT_EQ(response.out(), "Echo: hello");
+  EXPECT_THAT(call(request), Property(&EchoResponse::out, "Echo: hello"));
 }
 
-TEST(EchoHandlerTest, EchoesWithScopedFlagOverride) {
-  woof::testing::test_server server;
-  server.attach_service<example_service>();
-  server.override_flag("out_prefix", "Test: ");
+TEST_F(EchoHandlerTest, EchoesWithScopedFlagOverride) {
+  const woof::scoped_flag_override prefix_override("out_prefix", "Test: ");
 
   EchoRequest request;
   request.set_in("world");
 
-  const EchoResponse response = server.call<example_service::echo>(request);
-  EXPECT_EQ(response.out(), "Test: world");
+  EXPECT_THAT(call(request), Property(&EchoResponse::out, "Test: world"));
 }
 
-TEST(EchoHandlerTest, ThrowsInvalidArgumentOnEmptyInput) {
-  woof::testing::test_server server;
-  server.attach_service<example_service>();
-
+TEST_F(EchoHandlerTest, ThrowsInvalidArgumentOnEmptyInput) {
   EchoRequest request;
-  EXPECT_THROW(
-      (void)server.call<example_service::echo>(request),
-      woof::invalid_argument);
+  EXPECT_THROW((void)call(request), woof::invalid_argument);
 }
 
 } // namespace

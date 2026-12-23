@@ -19,18 +19,11 @@ cc_library(
         "//examples/echo/proto:example_service_cc_grpc",
         "//examples/echo/proto:example_service_cc_proto",
         "@woof//woof/co:future",
-        "@woof//woof/context:context",
+        "@woof//woof/context",
         "@woof//woof/errors:status",
         "@woof//woof/flags",
         "@woof//woof/service:handler",
     ],
-)
-
-woof_node(
-    config = ":config",
-    handlers = [":echo_handler"],
-    manifest = manifest,
-    service_proto = "//examples/echo/proto:example_service_cc_grpc",
 )
 
 cc_test(
@@ -47,4 +40,11 @@ cc_test(
         "//woof/testing:test_server",
         "@googletest//:gtest_main",
     ],
+)
+
+woof_node(
+    config = ":config",
+    handlers = [":echo_handler"],
+    manifest = manifest,
+    service_grpc = "//examples/echo/proto:example_service_cc_grpc",
 )
