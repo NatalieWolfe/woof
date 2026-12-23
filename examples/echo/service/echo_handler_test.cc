@@ -1,11 +1,10 @@
-#include "gmock/gmock.h"
-#include "gtest/gtest.h"
-
 #include "examples/echo/proto/example_service.pb.h"
 #include "examples/echo/proto/example_service.woof.h"
 #include "woof/errors/status.h"
 #include "woof/flags/flags.h"
 #include "woof/testing/test_server.h"
+#include "gmock/gmock.h"
+#include "gtest/gtest.h"
 
 namespace woof::example {
 namespace {
@@ -14,8 +13,6 @@ using ::testing::Property;
 
 class EchoHandlerTest : public ::testing::Test {
 protected:
-  void SetUp() override { _server.attach_service<example_service>(); }
-
   EchoResponse call(const EchoRequest& request) {
     return _server.call<example_service::echo>(request);
   }
@@ -24,8 +21,6 @@ protected:
 };
 
 TEST_F(EchoHandlerTest, EchoesWithConfigPrefix) {
-  woof::apply_config_flags();
-
   EchoRequest request;
   request.set_in("hello");
 
