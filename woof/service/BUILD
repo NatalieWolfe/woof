@@ -256,7 +256,7 @@ cc_test(
         "//woof/co:inline_scheduler",
         "//woof/co:sleep",
         "//woof/co:sync_wait",
-        "//woof/context:context",
+        "//woof/context",
         "//woof/context:context_registry",
         "//woof/flags",
         "@googletest//:gtest_main",

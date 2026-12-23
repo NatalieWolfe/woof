@@ -52,11 +52,11 @@ flag_registry<
     _port_flag;
 
 static_assert(std::atomic<int>::is_always_lock_free);
-std::atomic<int> _g_signal_write_fd{-1};
+std::atomic<int> signal_write_fd{-1};
 
 // Async-signal-safe handler waking server::run() via a non-blocking pipe.
 void _handle_termination_signal(int /*signal_number*/) {
-  const int write_fd = _g_signal_write_fd.load(std::memory_order_acquire);
+  const int write_fd = signal_write_fd.load(std::memory_order_acquire);
   if (write_fd >= 0) {
     const char byte = 1;
     (void)::write(write_fd, &byte, 1);
@@ -116,7 +116,7 @@ struct server::_impl {
   // Restores prior signal handlers and closes lifecycle pipes.
   void cleanup_pipes_and_signals() noexcept {
     if (signal_handlers_installed) {
-      _g_signal_write_fd.store(-1, std::memory_order_release);
+      signal_write_fd.store(-1, std::memory_order_release);
       (void)::sigaction(SIGINT, &prev_sigint, nullptr);
       (void)::sigaction(SIGTERM, &prev_sigterm, nullptr);
       signal_handlers_installed = false;
@@ -283,7 +283,7 @@ void server::start() {
   _create_nonblocking_pipe(_impl_ptr->shutdown_pipe_fds);
   if (_impl_ptr->options.install_signal_handlers) {
     _create_nonblocking_pipe(_impl_ptr->signal_pipe_fds);
-    _g_signal_write_fd.store(
+    signal_write_fd.store(
         _impl_ptr->signal_pipe_fds[1], std::memory_order_release);
 
     struct sigaction sa{};

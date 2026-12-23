@@ -54,14 +54,14 @@ std::string _decode_buffer(const grpc::ByteBuffer& buffer) {
   return out;
 }
 
-std::vector<std::string> _g_lifecycle_events;
-std::mutex _g_lifecycle_mutex;
-std::atomic<int> _g_concurrent_inits{0};
-std::atomic<int> _g_max_concurrent_inits{0};
+std::vector<std::string> lifecycle_events;
+std::mutex lifecycle_mutex;
+std::atomic<int> concurrent_inits{0};
+std::atomic<int> max_concurrent_inits{0};
 
 void _record_event(std::string event) {
-  std::lock_guard<std::mutex> lock(_g_lifecycle_mutex);
-  _g_lifecycle_events.push_back(std::move(event));
+  std::lock_guard<std::mutex> lock(lifecycle_mutex);
+  lifecycle_events.push_back(std::move(event));
 }
 
 class _leaf_a_context : public server_context<> {
@@ -88,12 +88,12 @@ public:
 const context_registry<_leaf_a_context>
     _leaf_a_reg([]() -> future<std::unique_ptr<_leaf_a_context>> {
       const int active =
-          _g_concurrent_inits.fetch_add(1, std::memory_order_acq_rel) + 1;
-      int prev = _g_max_concurrent_inits.load(std::memory_order_relaxed);
+          concurrent_inits.fetch_add(1, std::memory_order_acq_rel) + 1;
+      int prev = max_concurrent_inits.load(std::memory_order_relaxed);
       while (active > prev &&
-             !_g_max_concurrent_inits.compare_exchange_weak(prev, active)) {}
+             !max_concurrent_inits.compare_exchange_weak(prev, active)) {}
       co_await co::sleep_for(20ms);
-      _g_concurrent_inits.fetch_sub(1, std::memory_order_acq_rel);
+      concurrent_inits.fetch_sub(1, std::memory_order_acq_rel);
       _record_event("init:leaf_a");
       co_return std::make_unique<_leaf_a_context>();
     });
@@ -101,12 +101,12 @@ const context_registry<_leaf_a_context>
 const context_registry<_leaf_b_context>
     _leaf_b_reg([]() -> future<std::unique_ptr<_leaf_b_context>> {
       const int active =
-          _g_concurrent_inits.fetch_add(1, std::memory_order_acq_rel) + 1;
-      int prev = _g_max_concurrent_inits.load(std::memory_order_relaxed);
+          concurrent_inits.fetch_add(1, std::memory_order_acq_rel) + 1;
+      int prev = max_concurrent_inits.load(std::memory_order_relaxed);
       while (active > prev &&
-             !_g_max_concurrent_inits.compare_exchange_weak(prev, active)) {}
+             !max_concurrent_inits.compare_exchange_weak(prev, active)) {}
       co_await co::sleep_for(20ms);
-      _g_concurrent_inits.fetch_sub(1, std::memory_order_acq_rel);
+      concurrent_inits.fetch_sub(1, std::memory_order_acq_rel);
       _record_event("init:leaf_b");
       co_return std::make_unique<_leaf_b_context>();
     });
@@ -304,11 +304,11 @@ TEST_F(ServerTest, CycleAndMissingDependencyFailFastBeforePortBind) {
 
 TEST_F(ServerTest, EagerConcurrentInitEphemeralPortAndReverseShutdown) {
   {
-    std::lock_guard<std::mutex> lock(_g_lifecycle_mutex);
-    _g_lifecycle_events.clear();
+    std::lock_guard<std::mutex> lock(lifecycle_mutex);
+    lifecycle_events.clear();
   }
-  _g_concurrent_inits.store(0);
-  _g_max_concurrent_inits.store(0);
+  concurrent_inits.store(0);
+  max_concurrent_inits.store(0);
 
   service_registry<_echo_service> svc_reg(_make_dummy_factory());
   handler_registry<_server_echo_handler> echo_handler;
@@ -325,7 +325,7 @@ TEST_F(ServerTest, EagerConcurrentInitEphemeralPortAndReverseShutdown) {
     srv.start();
 
     ASSERT_GT(srv.bound_port(), 0U);
-    EXPECT_EQ(_g_max_concurrent_inits.load(), 2);
+    EXPECT_EQ(max_concurrent_inits.load(), 2);
 
     // Server contexts are already initialized immediately after start().
     EXPECT_EQ(srv.server_contexts().get<_joined_context>().combined(), "A+B");
@@ -358,10 +358,10 @@ TEST_F(ServerTest, EagerConcurrentInitEphemeralPortAndReverseShutdown) {
     srv.shutdown();
   }
 
-  std::lock_guard<std::mutex> lock(_g_lifecycle_mutex);
-  ASSERT_EQ(_g_lifecycle_events.size(), 6U);
-  EXPECT_EQ(_g_lifecycle_events[2], "init:joined");
-  EXPECT_EQ(_g_lifecycle_events[3], "destroy:joined");
+  std::lock_guard<std::mutex> lock(lifecycle_mutex);
+  ASSERT_EQ(lifecycle_events.size(), 6U);
+  EXPECT_EQ(lifecycle_events[2], "init:joined");
+  EXPECT_EQ(lifecycle_events[3], "destroy:joined");
 }
 
 TEST_F(ServerTest, GracefulShutdownOnSigterm) {
