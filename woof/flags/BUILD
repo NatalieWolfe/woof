@@ -38,7 +38,6 @@ cc_library(
     name = "parser",
     srcs = ["parser.cc"],
     hdrs = ["parser.h"],
-    visibility = ["//woof:__subpackages__"],
     deps = [
         ":flag_registry",
     ],
