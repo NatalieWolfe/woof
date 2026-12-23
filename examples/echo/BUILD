@@ -16,6 +16,7 @@ cc_test(
         "//woof/context:context_registry",
         "//woof/errors:status",
         "//woof/flags",
+        "//woof/testing:child_process",
         "@googletest//:gtest",
     ],
 )
