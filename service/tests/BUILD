@@ -26,7 +26,7 @@ cc_test(
     deps = [
         ":test_service_cc_grpc",
         ":test_service_cc_proto",
-        "//woof/context:context",
+        "//woof/context",
         "//woof/service:handler",
         "@googletest//:gtest_main",
     ],

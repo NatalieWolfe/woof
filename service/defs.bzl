@@ -232,7 +232,7 @@ def woof_grpc(name, srcs, deps = [], grpc_only = True, visibility = None):
         visibility = ["//visibility:private"],
         deps = cc_proto_deps + [
             Label("//woof/co:future"),
-            Label("//woof/context:context"),
+            Label("//woof/context"),
             Label("//woof/service:call_options"),
             Label("//woof/service:handler"),
         ],
