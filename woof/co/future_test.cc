@@ -8,7 +8,7 @@
 #include <string>
 #include <utility>
 
-#include <gtest/gtest.h>
+#include "gtest/gtest.h"
 
 #include "woof/co/inline_scheduler.h"
 
