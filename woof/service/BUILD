@@ -48,3 +48,30 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "rpc_metadata",
+    srcs = ["rpc_metadata.cc"],
+    hdrs = ["rpc_metadata.h"],
+    alwayslink = True,
+    implementation_deps = [
+        "//woof/context:context_registry",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//woof/context:context",
+    ],
+)
+
+cc_test(
+    name = "rpc_metadata_test",
+    size = "small",
+    srcs = ["rpc_metadata_test.cc"],
+    deps = [
+        ":rpc_metadata",
+        "//woof/co:inline_scheduler",
+        "//woof/co:sync_wait",
+        "//woof/context:context_container",
+        "@googletest//:gtest_main",
+    ],
+)
