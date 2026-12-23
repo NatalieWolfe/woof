@@ -16,6 +16,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "header_generator_test",
+    size = "small",
+    srcs = ["header_generator_test.cc"],
+    deps = [
+        ":header_generator",
+        ":naming",
+        "@googletest//:gtest_main",
+        "@protobuf",
+    ],
+)
+
 cc_binary(
     name = "protoc_gen_woof",
     srcs = ["protoc_gen_woof.cc"],
@@ -26,17 +38,5 @@ cc_binary(
         "@protobuf",
         "@protobuf//src/google/protobuf/compiler:code_generator",
         "@protobuf//src/google/protobuf/compiler:plugin",
-    ],
-)
-
-cc_test(
-    name = "header_generator_test",
-    size = "small",
-    srcs = ["header_generator_test.cc"],
-    deps = [
-        ":header_generator",
-        ":naming",
-        "@googletest//:gtest_main",
-        "@protobuf",
     ],
 )
