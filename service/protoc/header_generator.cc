@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include <google/protobuf/descriptor.h>
+#include "google/protobuf/descriptor.h"
 
 #include "service/protoc/naming.h"
 
