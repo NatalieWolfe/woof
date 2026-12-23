@@ -31,6 +31,10 @@ class context_container {
 public:
   context_container() = default;
 
+  struct _child_tag {};
+  context_container(_child_tag, const context_container* parent) noexcept
+      : _parent(parent) {}
+
   /**
    * @brief Destroys all owned context instances in strict reverse init order.
    */
@@ -40,6 +44,17 @@ public:
   context_container& operator=(const context_container&) = delete;
   context_container(context_container&&) = delete;
   context_container& operator=(context_container&&) = delete;
+
+  /**
+   * @brief Creates a per-request child container linked to this parent.
+   *
+   * The child reads server_contexts from the parent without mutating it, and
+   * child-local overrides and request_contexts remain isolated to the child.
+   *
+   * Thread safety: Safe to call concurrently from multiple threads once parent
+   * initialization has completed.
+   */
+  [[nodiscard]] std::unique_ptr<context_container> create_child() const;
 
   /**
    * @brief Injects a pre-built instance for T, shadowing any registered
@@ -112,6 +127,23 @@ public:
       co::scheduler& sched = co::default_scheduler());
 
   /**
+   * @brief Initializes reachable request_contexts on this child container.
+   *
+   * Resolves required server_contexts from the parent container (or local
+   * overrides) and executes ready request_context factories concurrently on
+   * sched. Rolls back partially created request_contexts on failure.
+   *
+   * @param roots Root context dependencies to satisfy for the request.
+   * @param sched Scheduler on which async factories run.
+   *
+   * @throws std::runtime_error If a required server_context is uninitialized
+   *   or a factory fails.
+   */
+  [[nodiscard]] future<void> init_request_contexts(
+      std::span<const context_dependency> roots,
+      co::scheduler& sched = co::default_scheduler());
+
+  /**
    * @brief Retrieves a reference to an initialized context of type T.
    *
    * @throws std::runtime_error If T has not been initialized in this container.
@@ -151,10 +183,21 @@ private:
   [[nodiscard]] future<void> _init_server_contexts_impl(
       std::vector<context_dependency> roots, co::scheduler& sched);
 
+  // Coroutine implementation initializing request_contexts on a child.
+  [[nodiscard]] future<void> _init_request_contexts_impl(
+      std::vector<context_dependency> roots, co::scheduler& sched);
+
+  // Shared concurrent DAG runner for a prepared set of nodes.
+  [[nodiscard]] future<void> _execute_dag(
+      std::vector<context_dependency> roots,
+      context_scope target_scope,
+      co::scheduler& sched);
+
   // Destroys owned instances from _destruction_order[start_index..end) in
   // reverse order.
   void _destroy_instances_from(std::size_t start_index) noexcept;
 
+  const context_container* _parent = nullptr;
   std::unordered_map<std::type_index, _instance_entry> _instances;
   std::vector<std::type_index> _destruction_order;
   std::unordered_map<std::type_index, context_internal::context_descriptor>
