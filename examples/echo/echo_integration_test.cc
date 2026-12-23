@@ -37,7 +37,7 @@ static_assert(
 namespace woof::example {
 namespace {
 
-std::string _g_server_binary_path;
+std::string server_binary_path;
 
 // Reads a single line from fd (including trailing newline if present).
 bool _read_line(int fd, std::string& out) {
@@ -152,10 +152,10 @@ private:
 };
 
 TEST(EchoIntegrationTest, ClientInvokesLiveServerOverTcp) {
-  ASSERT_FALSE(_g_server_binary_path.empty());
+  ASSERT_FALSE(server_binary_path.empty());
 
   _child_process server_proc({
-      _g_server_binary_path,
+      server_binary_path,
       "--listen_address=127.0.0.1",
       "--port=0",
   });
@@ -210,10 +210,10 @@ TEST(EchoIntegrationTest, ClientInvokesLiveServerOverTcp) {
 }
 
 TEST(EchoIntegrationTest, BatchDeferredWhenAllWithTemporaryRequests) {
-  ASSERT_FALSE(_g_server_binary_path.empty());
+  ASSERT_FALSE(server_binary_path.empty());
 
   _child_process server_proc({
-      _g_server_binary_path,
+      server_binary_path,
       "--listen_address=127.0.0.1",
       "--port=0",
   });
@@ -276,6 +276,6 @@ TEST(EchoIntegrationTest, BatchDeferredWhenAllWithTemporaryRequests) {
 
 int main(int argc, char* argv[]) {
   ::testing::InitGoogleTest(&argc, argv);
-  if (argc > 1) { woof::example::_g_server_binary_path = argv[1]; }
+  if (argc > 1) { woof::example::server_binary_path = argv[1]; }
   return RUN_ALL_TESTS();
 }

@@ -4,8 +4,8 @@ cc_test(
     name = "echo_integration_test",
     size = "small",
     srcs = ["echo_integration_test.cc"],
-    args = ["$(rootpath //examples/echo/server:server)"],
-    data = ["//examples/echo/server:server"],
+    args = ["$(rootpath //examples/echo/server)"],
+    data = ["//examples/echo/server"],
     deps = [
         "//examples/echo/client",
         "//woof/co:event_engine_scheduler",
