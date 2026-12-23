@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-#include <gtest/gtest.h>
+#include "gtest/gtest.h"
 
 #include "service/tests/test_service.woof.h"
 #include "woof/co/inline_scheduler.h"
