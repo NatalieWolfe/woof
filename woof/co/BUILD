@@ -118,3 +118,27 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "sleep",
+    hdrs = ["sleep.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":event_engine_scheduler",
+        ":future",
+        ":scheduler",
+    ],
+)
+
+cc_test(
+    name = "sleep_test",
+    size = "small",
+    srcs = ["sleep_test.cc"],
+    deps = [
+        ":future",
+        ":inline_scheduler",
+        ":sleep",
+        ":sync_wait",
+        "@googletest//:gtest_main",
+    ],
+)
