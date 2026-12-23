@@ -50,12 +50,13 @@ public:
    * @param code    Canonical status code for this error.
    * @param message Human-readable error detail.
    */
-  status_error(status_code code, const std::string& message);
+  status_error(status_code code, std::string_view message)
+      : std::runtime_error(std::string(message)), _code(code) {}
 
   /**
    * @brief Returns the canonical status code associated with this error.
    */
-  [[nodiscard]] status_code code() const noexcept;
+  [[nodiscard]] status_code code() const noexcept { return _code; }
 
 private:
   status_code _code;
@@ -71,7 +72,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit cancelled(const std::string& message)
+  explicit cancelled(std::string_view message)
       : status_error(status_code::CANCELLED, message) {}
 };
 
@@ -85,7 +86,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit unknown(const std::string& message)
+  explicit unknown(std::string_view message)
       : status_error(status_code::UNKNOWN, message) {}
 };
 
@@ -99,7 +100,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit invalid_argument(const std::string& message)
+  explicit invalid_argument(std::string_view message)
       : status_error(status_code::INVALID_ARGUMENT, message) {}
 };
 
@@ -113,7 +114,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit deadline_exceeded(const std::string& message)
+  explicit deadline_exceeded(std::string_view message)
       : status_error(status_code::DEADLINE_EXCEEDED, message) {}
 };
 
@@ -127,7 +128,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit not_found(const std::string& message)
+  explicit not_found(std::string_view message)
       : status_error(status_code::NOT_FOUND, message) {}
 };
 
@@ -141,7 +142,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit already_exists(const std::string& message)
+  explicit already_exists(std::string_view message)
       : status_error(status_code::ALREADY_EXISTS, message) {}
 };
 
@@ -155,7 +156,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit permission_denied(const std::string& message)
+  explicit permission_denied(std::string_view message)
       : status_error(status_code::PERMISSION_DENIED, message) {}
 };
 
@@ -169,7 +170,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit resource_exhausted(const std::string& message)
+  explicit resource_exhausted(std::string_view message)
       : status_error(status_code::RESOURCE_EXHAUSTED, message) {}
 };
 
@@ -183,7 +184,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit failed_precondition(const std::string& message)
+  explicit failed_precondition(std::string_view message)
       : status_error(status_code::FAILED_PRECONDITION, message) {}
 };
 
@@ -197,7 +198,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit aborted(const std::string& message)
+  explicit aborted(std::string_view message)
       : status_error(status_code::ABORTED, message) {}
 };
 
@@ -211,7 +212,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit out_of_range(const std::string& message)
+  explicit out_of_range(std::string_view message)
       : status_error(status_code::OUT_OF_RANGE, message) {}
 };
 
@@ -225,7 +226,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit unimplemented(const std::string& message)
+  explicit unimplemented(std::string_view message)
       : status_error(status_code::UNIMPLEMENTED, message) {}
 };
 
@@ -239,7 +240,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit internal_error(const std::string& message)
+  explicit internal_error(std::string_view message)
       : status_error(status_code::INTERNAL, message) {}
 };
 
@@ -253,7 +254,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit unavailable(const std::string& message)
+  explicit unavailable(std::string_view message)
       : status_error(status_code::UNAVAILABLE, message) {}
 };
 
@@ -267,7 +268,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit data_loss(const std::string& message)
+  explicit data_loss(std::string_view message)
       : status_error(status_code::DATA_LOSS, message) {}
 };
 
@@ -281,7 +282,7 @@ public:
    *
    * @param message Human-readable error detail.
    */
-  explicit unauthenticated(const std::string& message)
+  explicit unauthenticated(std::string_view message)
       : status_error(status_code::UNAUTHENTICATED, message) {}
 };
 
@@ -293,10 +294,10 @@ public:
  *
  * @throws status_error
  *   The concrete subclass matching code, or internal_error if code is OK or
- *   out of range.
+ *   unrecognized.
  */
 [[noreturn]] void
-throw_status_error(status_code code, const std::string& message);
+throw_status_error(status_code code, std::string_view message);
 
 /**
  * @brief Creates an exception_ptr holding the concrete status_error subclass.
@@ -304,11 +305,11 @@ throw_status_error(status_code code, const std::string& message);
  * @param code    Non-OK canonical status code.
  * @param message Human-readable error detail.
  *
- * @throws internal_error If code is OK or out of range.
+ * @throws internal_error If code is OK or unrecognized.
  *
  * @return Exception pointer wrapping the concrete status_error subclass.
  */
 [[nodiscard]] std::exception_ptr
-make_status_exception_ptr(status_code code, const std::string& message);
+make_status_exception_ptr(status_code code, std::string_view message);
 
 } // namespace woof

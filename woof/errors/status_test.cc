@@ -58,30 +58,30 @@ TEST(StatusTest, AllStatusCodeValuesAndNames) {
 template <typename ExceptionT>
 void verify_subclass_polymorphism(
     status_code expected_code, std::string_view expected_message) {
-  const std::string message(expected_message);
   try {
-    throw ExceptionT(message);
+    throw ExceptionT(expected_message);
   } catch (const status_error& err) {
     EXPECT_EQ(err.code(), expected_code);
-    EXPECT_STREQ(err.what(), message.c_str());
+    EXPECT_EQ(err.what(), expected_message);
     const std::runtime_error& runtime_err = err;
-    EXPECT_STREQ(runtime_err.what(), message.c_str());
+    EXPECT_EQ(runtime_err.what(), expected_message);
   }
 
   try {
-    throw_status_error(expected_code, message);
+    throw_status_error(expected_code, expected_message);
   } catch (const ExceptionT& err) {
     EXPECT_EQ(err.code(), expected_code);
-    EXPECT_STREQ(err.what(), message.c_str());
+    EXPECT_EQ(err.what(), expected_message);
   }
 
-  std::exception_ptr ptr = make_status_exception_ptr(expected_code, message);
+  std::exception_ptr ptr =
+      make_status_exception_ptr(expected_code, expected_message);
   ASSERT_NE(ptr, nullptr);
   try {
     std::rethrow_exception(ptr);
   } catch (const ExceptionT& err) {
     EXPECT_EQ(err.code(), expected_code);
-    EXPECT_STREQ(err.what(), message.c_str());
+    EXPECT_EQ(err.what(), expected_message);
   }
 }
 
@@ -115,7 +115,7 @@ TEST(StatusTest, SubclassPolymorphismAndHelpers) {
       status_code::UNAUTHENTICATED, "unauthenticated");
 }
 
-TEST(StatusTest, ThrowAndMakeRejectOkAndOutOfRange) {
+TEST(StatusTest, ThrowAndMakeRejectOkAndUnrecognized) {
   EXPECT_THROW(throw_status_error(status_code::OK, "ok"), internal_error);
   EXPECT_THROW(
       throw_status_error(static_cast<status_code>(-1), "neg"), internal_error);
