@@ -1,0 +1,29 @@
+---
+BasedOnStyle: LLVM
+
+ColumnLimit: 80
+IndentWidth: 2
+ContinuationIndentWidth: 4
+UseTab: Never
+ReflowComments: true
+
+SortIncludes: CaseInsensitive
+AlignAfterOpenBracket: AlwaysBreak
+AlignOperands: DontAlign
+BinPackArguments: false
+BinPackParameters: false
+
+---
+
+Language: Cpp
+
+AllowShortBlocksOnASingleLine: Always
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+IndentCaseLabels: true
+BreakInheritanceList: AfterColon
+AlwaysBreakTemplateDeclarations: true
+SeparateDefinitionBlocks: Leave
+SortUsingDeclarations: Lexicographic
+PointerAlignment: Left
