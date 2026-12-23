@@ -98,6 +98,7 @@ cc_test(
         "//woof/context:context_container",
         "//woof/context:context_registry",
         "//woof/errors:status",
+        "//woof/testing:child_process",
         "@googletest//:gtest",
     ],
 )

@@ -1,20 +1,9 @@
 #include <atomic>
-#include <cerrno>
 #include <csignal>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
 #include <memory>
-#include <stdexcept>
 #include <string>
-#include <string_view>
 #include <vector>
-
-#include <fcntl.h>
-#include <gtest/gtest.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include "service/tests/test_service.pb.h"
 #include "service/tests/test_service.woof.h"
@@ -24,132 +13,17 @@
 #include "woof/context/context_container.h"
 #include "woof/context/context_registry.h"
 #include "woof/errors/status.h"
+#include "woof/testing/child_process.h"
+#include "gtest/gtest.h"
 
 namespace woof::service::tests {
 namespace {
 
 std::string server_binary_path;
 
-// Reads a single line from fd (including trailing newline if present).
-bool _read_line(int fd, std::string& out) {
-  out.clear();
-  char ch = '\0';
-  while (true) {
-    const ssize_t n = ::read(fd, &ch, 1);
-    if (n > 0) {
-      out.push_back(ch);
-      if (ch == '\n') return true;
-      continue;
-    }
-    if (n == 0) return !out.empty();
-    if (errno == EINTR) continue;
-    return false;
-  }
-}
-
-// Parses the bound port from a woof::server listening log line.
-std::uint16_t _parse_listening_port(std::string_view line) {
-  constexpr std::string_view MARKER = "woof::server listening on 127.0.0.1:";
-  const std::size_t pos = line.find(MARKER);
-  if (pos == std::string_view::npos) return 0;
-  const std::string_view port_str = line.substr(pos + MARKER.size());
-  unsigned long parsed = 0;
-  std::size_t digits = 0;
-  while (digits < port_str.size() && port_str[digits] >= '0' &&
-         port_str[digits] <= '9') {
-    parsed = parsed * 10 + static_cast<unsigned long>(port_str[digits] - '0');
-    ++digits;
-  }
-  if (digits == 0 || parsed == 0 || parsed > 65535) return 0;
-  return static_cast<std::uint16_t>(parsed);
-}
-
-// RAII child process wrapper capturing combined stdout/stderr pipe.
-class _child_process {
-public:
-  explicit _child_process(const std::vector<std::string>& args) {
-    int pipe_fds[2] = {-1, -1};
-    if (::pipe(pipe_fds) != 0) {
-      throw std::runtime_error("Failed to create pipe for child process.");
-    }
-    const pid_t pid = ::fork();
-    if (pid < 0) {
-      ::close(pipe_fds[0]);
-      ::close(pipe_fds[1]);
-      throw std::runtime_error("Failed to fork child process.");
-    }
-    if (pid == 0) {
-      ::close(pipe_fds[0]);
-      ::dup2(pipe_fds[1], STDOUT_FILENO);
-      ::dup2(pipe_fds[1], STDERR_FILENO);
-      ::close(pipe_fds[1]);
-
-      std::vector<char*> argv;
-      argv.reserve(args.size() + 1);
-      for (const std::string& arg : args) {
-        argv.push_back(const_cast<char*>(arg.c_str()));
-      }
-      argv.push_back(nullptr);
-      ::execv(argv[0], argv.data());
-      ::_exit(127);
-    }
-    ::close(pipe_fds[1]);
-    _pid = pid;
-    _read_fd = pipe_fds[0];
-  }
-
-  ~_child_process() {
-    if (_pid > 0) {
-      (void)::kill(_pid, SIGKILL);
-      (void)wait_exit();
-    }
-    if (_read_fd >= 0) {
-      ::close(_read_fd);
-      _read_fd = -1;
-    }
-  }
-
-  int read_fd() const noexcept { return _read_fd; }
-
-  void send_signal(int sig) const {
-    if (_pid > 0) { (void)::kill(_pid, sig); }
-  }
-
-  int wait_exit() {
-    if (_pid <= 0) return -1;
-    int status = 0;
-    while (::waitpid(_pid, &status, 0) < 0) {
-      if (errno != EINTR) break;
-    }
-    _pid = -1;
-    if (WIFEXITED(status)) return WEXITSTATUS(status);
-    if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
-    return -1;
-  }
-
-  std::string drain_output() const {
-    std::string output;
-    char buf[512];
-    while (true) {
-      const ssize_t n = ::read(_read_fd, buf, sizeof(buf));
-      if (n > 0) {
-        output.append(buf, static_cast<std::size_t>(n));
-        continue;
-      }
-      if (n < 0 && errno == EINTR) continue;
-      break;
-    }
-    return output;
-  }
-
-private:
-  pid_t _pid = -1;
-  int _read_fd = -1;
-};
-
 TEST(WoofServerTest, HelpFlagPrintsRegisteredFlagsAndExitsZero) {
   ASSERT_FALSE(server_binary_path.empty());
-  _child_process proc({server_binary_path, "--help"});
+  woof::testing::child_process proc({server_binary_path, "--help"});
   const std::string output = proc.drain_output();
   EXPECT_EQ(proc.wait_exit(), 0);
   EXPECT_NE(output.find("--listen_address"), std::string::npos);
@@ -159,21 +33,15 @@ TEST(WoofServerTest, HelpFlagPrintsRegisteredFlagsAndExitsZero) {
 
 TEST(WoofServerTest, StartsServesLiveRpcAndShutsDownOnSigterm) {
   ASSERT_FALSE(server_binary_path.empty());
-  _child_process proc({
+  woof::testing::child_process proc({
       server_binary_path,
       "--listen_address=127.0.0.1",
       "--port=0",
       "--stderrthreshold=0",
   });
 
-  std::uint16_t port = 0;
   std::string logs;
-  std::string line;
-  while (_read_line(proc.read_fd(), line)) {
-    logs.append(line);
-    port = _parse_listening_port(line);
-    if (port != 0) break;
-  }
+  const std::uint16_t port = proc.wait_for_listening_port("127.0.0.1", &logs);
   ASSERT_NE(port, 0) << "Server failed to bind port. Logs:\n" << logs;
 
   static std::atomic<std::uint16_t> target_port{0};
