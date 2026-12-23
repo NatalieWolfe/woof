@@ -22,7 +22,7 @@
 #include <unistd.h>
 
 #include "absl/log/log.h"
-#include <grpcpp/grpcpp.h>
+#include "grpcpp/grpcpp.h"
 
 #include "woof/co/event_engine_scheduler.h"
 #include "woof/co/sync_wait.h"

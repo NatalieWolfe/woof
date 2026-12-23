@@ -15,11 +15,11 @@
 #include <unistd.h>
 #include <vector>
 
-#include <grpcpp/generic/generic_stub.h>
-#include <grpcpp/grpcpp.h>
-#include <grpcpp/impl/rpc_service_method.h>
-#include <grpcpp/impl/server_callback_handlers.h>
-#include <gtest/gtest.h>
+#include "grpcpp/generic/generic_stub.h"
+#include "grpcpp/grpcpp.h"
+#include "grpcpp/impl/rpc_service_method.h"
+#include "grpcpp/impl/server_callback_handlers.h"
+#include "gtest/gtest.h"
 
 #include "woof/co/future.h"
 #include "woof/co/inline_scheduler.h"
