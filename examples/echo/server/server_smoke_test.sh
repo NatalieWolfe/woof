@@ -6,17 +6,20 @@ if [ "$#" -ne 1 ]; then
   exit 1
 fi
 
+# Check the output binary is executable.
 SERVER_BIN="$1"
 if [ ! -x "$SERVER_BIN" ]; then
   echo "Server binary is not executable: $SERVER_BIN" >&2
   exit 1
 fi
 
+# Check that all expected flags are present.
 HELP_OUT=$("$SERVER_BIN" --help)
 echo "$HELP_OUT" | grep -qF -- "--listen_address"
 echo "$HELP_OUT" | grep -qF -- "--port"
 echo "$HELP_OUT" | grep -qF -- "--out_prefix"
 
+# Attempt to start the server.
 LOG_FILE="${TEST_TMPDIR:-/tmp}/echo_server_smoke.log"
 "$SERVER_BIN" --listen_address=127.0.0.1 --port=0 >"$LOG_FILE" 2>&1 &
 SERVER_PID=$!
@@ -29,6 +32,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Wait for server to announce it is listening.
 LISTEN_PATTERN="woof::server listening on 127.0.0.1:"
 READY=0
 for _ in $(seq 1 100); do
@@ -50,6 +54,7 @@ if [ "$READY" -ne 1 ]; then
   exit 1
 fi
 
+# Check that the server gracefully shuts down.
 kill -TERM "$SERVER_PID"
 wait "$SERVER_PID"
 EXIT_CODE=$?
