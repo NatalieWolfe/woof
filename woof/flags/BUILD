@@ -19,7 +19,6 @@ cc_library(
     name = "flag_registry",
     srcs = ["flag_registry.cc"],
     hdrs = ["flag_registry.h"],
-    visibility = ["//woof:__subpackages__"],
     deps = [
         ":fixed_string",
     ],
