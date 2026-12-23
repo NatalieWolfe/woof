@@ -193,9 +193,10 @@ TEST_F(TestServerTest, ExecutesFullDagMetadataFlagsAndObserverInProcess) {
   _recording_observer* observer_ptr = observer.get();
 
   {
+    const scoped_flag_override greeting_override(
+        _greeting_flag, std::string("howl"));
     test_server srv;
     srv.attach_service<_echo_service>();
-    srv.override_flag(_greeting_flag, std::string("howl"));
     srv.override_server_context<_db_context>(
         std::make_unique<_fake_db_context>());
     srv.override_server_context<rpc_observer>(std::move(observer));
@@ -217,7 +218,7 @@ TEST_F(TestServerTest, ExecutesFullDagMetadataFlagsAndObserverInProcess) {
     EXPECT_EQ(observer_ptr->finishes[0].status, status_code::OK);
   }
 
-  // Flag override is restored when test_server is destroyed.
+  // Flag override is restored when greeting_override goes out of scope.
   EXPECT_EQ(_greeting_flag(), "hello");
 }
 

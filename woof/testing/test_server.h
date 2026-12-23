@@ -16,7 +16,6 @@
 #include "woof/context/context.h"
 #include "woof/context/context_container.h"
 #include "woof/context/context_registry.h"
-#include "woof/flags/flags.h"
 #include "woof/service/call_options.h"
 #include "woof/service/handler.h"
 #include "woof/service/rpc_metadata.h"
@@ -30,8 +29,8 @@ namespace woof::testing {
  * Executes handlers directly against a local context_container and
  * co::scheduler (defaulting to an owned co::inline_scheduler) without opening
  * sockets or dragging gRPC headers into user tests. Supports local
- * server/request context overrides, factory overrides, scoped flag overrides,
- * cancellation, metadata, and rpc_observer lifecycle hooks.
+ * server/request context overrides, factory overrides, cancellation, metadata,
+ * and rpc_observer lifecycle hooks.
  */
 class test_server {
 public:
@@ -48,7 +47,7 @@ public:
   explicit test_server(co::scheduler& scheduler);
 
   /**
-   * @brief Destroys initialized contexts and restores flag overrides.
+   * @brief Destroys initialized contexts.
    */
   ~test_server();
 
@@ -158,25 +157,6 @@ public:
   }
 
   /**
-   * @brief Temporarily overrides a typed flag for the lifetime of test_server.
-   */
-  template <
-      typename T,
-      fixed_string Name,
-      flags_internal::flag_default<T> Default,
-      fixed_string Help>
-  void
-  override_flag(const flag_registry<T, Name, Default, Help>& flag, T value) {
-    _flag_overrides.emplace_back(flag, std::move(value));
-  }
-
-  /**
-   * @brief Temporarily overrides a flag by name for the lifetime of
-   * test_server.
-   */
-  void override_flag(std::string_view name, std::string_view value);
-
-  /**
    * @brief Validates attached services/DAG and initializes server_contexts.
    *
    * Idempotent: subsequent calls after the first start() are no-ops.
@@ -255,7 +235,6 @@ private:
   co::inline_scheduler _owned_scheduler;
   co::scheduler* _scheduler = nullptr;
   context_container _server_contexts;
-  std::vector<scoped_flag_override> _flag_overrides;
   std::vector<_attached_service> _attached_services;
   std::unordered_set<std::string> _attached_service_names;
   std::unordered_map<

@@ -98,9 +98,7 @@ test_server::test_server() : _scheduler(&_owned_scheduler) {}
 
 test_server::test_server(co::scheduler& scheduler) : _scheduler(&scheduler) {}
 
-test_server::~test_server() {
-  while (!_flag_overrides.empty()) { _flag_overrides.pop_back(); }
-}
+test_server::~test_server() = default;
 
 void test_server::attach_service_by_name(std::string_view service_name) {
   if (service_name.empty()) {
@@ -113,10 +111,6 @@ void test_server::attach_service_by_name(std::string_view service_name) {
         "Service is not registered: " + std::string(service_name));
   }
   _attach_service_methods(svc_desc->service_name, svc_desc->method_names);
-}
-
-void test_server::override_flag(std::string_view name, std::string_view value) {
-  _flag_overrides.emplace_back(name, value);
 }
 
 void test_server::start() {
