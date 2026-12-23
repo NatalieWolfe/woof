@@ -5,7 +5,7 @@
 #include <string>
 
 #include "absl/log/log.h"
-#include <grpcpp/support/status.h>
+#include "grpcpp/support/status.h"
 
 #include "woof/errors/status.h"
 

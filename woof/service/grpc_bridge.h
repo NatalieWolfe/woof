@@ -7,7 +7,7 @@
 #include <type_traits>
 #include <utility>
 
-#include <grpcpp/grpcpp.h>
+#include "grpcpp/grpcpp.h"
 
 #include "woof/co/future.h"
 #include "woof/co/scheduler.h"
