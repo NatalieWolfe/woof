@@ -7,6 +7,20 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_library(
+    name = "grpc_status",
+    srcs = ["grpc_status.cc"],
+    hdrs = ["grpc_status.h"],
+    implementation_deps = [
+        "@abseil-cpp//absl/log",
+    ],
+    visibility = ["//woof:__subpackages__"],
+    deps = [
+        ":status",
+        "@grpc//:grpc++",
+    ],
+)
+
 cc_test(
     name = "status_test",
     size = "small",
