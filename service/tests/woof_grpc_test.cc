@@ -1,7 +1,7 @@
 #include <concepts>
 #include <optional>
 
-#include <gtest/gtest.h>
+#include "gtest/gtest.h"
 
 #include "service/tests/test_service.pb.h"
 #include "service/tests/test_service.woof.h"
