@@ -65,18 +65,10 @@ woof_node(
     service_grpc = ":test_service_cc_grpc",
 )
 
-genrule(
-    name = "woof_node_test_script",
-    srcs = ["woof_node_test.sh"],
-    outs = ["woof_node_test_exec.sh"],
-    cmd = "cp $< $@ && chmod +x $@",
-    executable = True,
-)
-
 sh_test(
     name = "woof_node_test",
     size = "small",
-    srcs = [":woof_node_test_script"],
+    srcs = ["woof_node_test.sh"],
     args = ["$(rootpaths :node)"],
     data = [":node"],
 )
