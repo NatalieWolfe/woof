@@ -68,19 +68,19 @@ def woof_server_analysis_test_suite(name):
     woof_node(
         name = "_analysis_node_a",
         manifest = manifest_a,
-        service_proto = ":test_service_cc_grpc",
+        service_grpc = ":test_service_cc_grpc",
         tags = ["manual"],
     )
     woof_node(
         name = "_analysis_node_b",
         manifest = manifest_b,
-        service_proto = ":test_service_cc_grpc",
+        service_grpc = ":test_service_cc_grpc",
         tags = ["manual"],
     )
     woof_node(
         name = "_analysis_node_dup",
         manifest = manifest_dup,
-        service_proto = ":test_service_cc_grpc",
+        service_grpc = ":test_service_cc_grpc",
         tags = ["manual"],
     )
 

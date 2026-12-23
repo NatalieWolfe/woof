@@ -28,7 +28,7 @@
 namespace woof::service::tests {
 namespace {
 
-std::string _g_server_binary_path;
+std::string server_binary_path;
 
 // Reads a single line from fd (including trailing newline if present).
 bool _read_line(int fd, std::string& out) {
@@ -148,8 +148,8 @@ private:
 };
 
 TEST(WoofServerTest, HelpFlagPrintsRegisteredFlagsAndExitsZero) {
-  ASSERT_FALSE(_g_server_binary_path.empty());
-  _child_process proc({_g_server_binary_path, "--help"});
+  ASSERT_FALSE(server_binary_path.empty());
+  _child_process proc({server_binary_path, "--help"});
   const std::string output = proc.drain_output();
   EXPECT_EQ(proc.wait_exit(), 0);
   EXPECT_NE(output.find("--listen_address"), std::string::npos);
@@ -158,9 +158,9 @@ TEST(WoofServerTest, HelpFlagPrintsRegisteredFlagsAndExitsZero) {
 }
 
 TEST(WoofServerTest, StartsServesLiveRpcAndShutsDownOnSigterm) {
-  ASSERT_FALSE(_g_server_binary_path.empty());
+  ASSERT_FALSE(server_binary_path.empty());
   _child_process proc({
-      _g_server_binary_path,
+      server_binary_path,
       "--listen_address=127.0.0.1",
       "--port=0",
       "--stderrthreshold=0",
@@ -221,6 +221,6 @@ TEST(WoofServerTest, StartsServesLiveRpcAndShutsDownOnSigterm) {
 
 int main(int argc, char* argv[]) {
   ::testing::InitGoogleTest(&argc, argv);
-  if (argc > 1) { woof::service::tests::_g_server_binary_path = argv[1]; }
+  if (argc > 1) { woof::service::tests::server_binary_path = argv[1]; }
   return RUN_ALL_TESTS();
 }
