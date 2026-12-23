@@ -2,8 +2,9 @@ load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_proto//proto:defs.bzl", "proto_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//service:defs.bzl", "woof_grpc", "woof_node")
+load("//service:defs.bzl", "woof_grpc", "woof_node", "woof_server")
 load(":manifest.bzl", "manifest")
+load(":woof_server_analysis_test.bzl", "woof_server_analysis_test_suite")
 
 proto_library(
     name = "test_service_proto",
@@ -71,4 +72,32 @@ sh_test(
     srcs = ["woof_node_test.sh"],
     args = ["$(rootpaths :node)"],
     data = [":node"],
+)
+
+woof_server(
+    name = "test_server_bin",
+    services = [":node"],
+)
+
+woof_server_analysis_test_suite(
+    name = "woof_server_analysis_tests",
+)
+
+cc_test(
+    name = "woof_server_test",
+    size = "small",
+    srcs = ["woof_server_test.cc"],
+    args = ["$(rootpath :test_server_bin)"],
+    data = [":test_server_bin"],
+    deps = [
+        ":test_service_cc_grpc",
+        ":test_service_cc_proto",
+        "//woof/co:event_engine_scheduler",
+        "//woof/co:future",
+        "//woof/co:sync_wait",
+        "//woof/context:context_container",
+        "//woof/context:context_registry",
+        "//woof/errors:status",
+        "@googletest//:gtest",
+    ],
 )
