@@ -1,0 +1,10 @@
+build --compilation_mode=dbg
+build:ci --compilation_mode=opt
+
+build --host_cxxopt='-std=c++23' --color=yes --cxxopt="-std=c++23"
+
+build --action_env=CC
+build --action_env=CXX
+build --cxxopt=-fdiagnostics-color=always
+
+test --test_output=errors
