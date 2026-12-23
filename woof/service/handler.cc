@@ -142,4 +142,15 @@ list_service_handlers(std::string_view service_name) {
   return result;
 }
 
+std::vector<handler_descriptor> list_all_handlers() {
+  std::vector<handler_descriptor> result;
+  _registry_state& state = _get_registry_state();
+  std::lock_guard<std::mutex> lock(state.mutex);
+  result.reserve(state.handlers.size());
+  for (const auto& [key, entry] : state.handlers) {
+    result.push_back(entry.descriptor);
+  }
+  return result;
+}
+
 } // namespace woof::service_internal

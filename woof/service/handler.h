@@ -196,6 +196,9 @@ void unregister_handler_descriptor(std::uint64_t registration_id) noexcept;
 [[nodiscard]] std::vector<handler_descriptor>
 list_service_handlers(std::string_view service_name);
 
+// Lists all registered handler descriptors across all services.
+[[nodiscard]] std::vector<handler_descriptor> list_all_handlers();
+
 struct handler_access;
 
 } // namespace service_internal
