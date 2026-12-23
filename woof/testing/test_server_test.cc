@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-#include <gtest/gtest.h>
+#include "gtest/gtest.h"
 
 #include "woof/co/event_engine_scheduler.h"
 #include "woof/co/future.h"
