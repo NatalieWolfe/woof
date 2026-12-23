@@ -5,6 +5,9 @@ cc_library(
     testonly = True,
     srcs = ["test_server.cc"],
     hdrs = ["test_server.h"],
+    implementation_deps = [
+        "//woof/flags:parser",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         "//woof/co:inline_scheduler",
@@ -16,6 +19,7 @@ cc_library(
         "//woof/errors:status",
         "//woof/service:call_options",
         "//woof/service:cancellation",
+        "//woof/service:config",
         "//woof/service:handler",
         "//woof/service:rpc_metadata",
         "//woof/service:rpc_observer",
@@ -38,6 +42,7 @@ cc_test(
         "//woof/flags",
         "//woof/service:call_options",
         "//woof/service:cancellation",
+        "//woof/service:config",
         "//woof/service:handler",
         "//woof/service:rpc_metadata",
         "//woof/service:rpc_observer",

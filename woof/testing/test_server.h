@@ -28,9 +28,13 @@ namespace woof::testing {
  *
  * Executes handlers directly against a local context_container and
  * co::scheduler (defaulting to an owned co::inline_scheduler) without opening
- * sockets or dragging gRPC headers into user tests. Supports local
- * server/request context overrides, factory overrides, cancellation, metadata,
- * and rpc_observer lifecycle hooks.
+ * sockets or dragging gRPC headers into user tests. Automatically applies
+ * registered woof::config flags on start() and auto-attaches all registered
+ * handlers when attach_service() is not called explicitly. Unregistered
+ * sibling endpoints do not block start() and instead fail with
+ * woof::unimplemented when called. Supports local server/request context
+ * overrides, factory overrides, cancellation, metadata, and rpc_observer
+ * lifecycle hooks.
  */
 class test_server {
 public:
@@ -157,8 +161,11 @@ public:
   }
 
   /**
-   * @brief Validates attached services/DAG and initializes server_contexts.
+   * @brief Applies config flags, validates the DAG, and initializes
+   *   server_contexts.
    *
+   * When no services were explicitly attached, discovers all registered
+   * handlers automatically. Missing sibling handlers do not fail start().
    * Idempotent: subsequent calls after the first start() are no-ops.
    */
   void start();

@@ -21,6 +21,7 @@
 #include "woof/flags/flags.h"
 #include "woof/service/call_options.h"
 #include "woof/service/cancellation.h"
+#include "woof/service/config.h"
 #include "woof/service/handler.h"
 #include "woof/service/rpc_metadata.h"
 #include "woof/service/rpc_observer.h"
@@ -270,12 +271,48 @@ TEST_F(TestServerTest, SupportsVirtualTimeInlineSchedulerAndCancellation) {
   EXPECT_EQ(resp.text, "with-deadline");
 }
 
-TEST_F(TestServerTest, FailsFastWhenAttachedServiceHasMissingHandlers) {
+TEST_F(
+    TestServerTest,
+    AutoAttachesRegisteredHandlersAndThrowsUnimplementedForUnlinkedMethods) {
   handler_registry<_unit_echo_handler> echo_reg;
 
   test_server srv;
-  srv.attach_service<_echo_service>();
-  EXPECT_THROW(srv.start(), std::runtime_error);
+  const _echo_resp resp =
+      srv.call<_echo_service::echo>(_echo_req{.text = "solo"});
+  EXPECT_EQ(resp.text, "hello|prod:anon|solo");
+
+  EXPECT_THROW(
+      (void)srv.call<_echo_service::delayed>(_echo_req{.text = "missing"}),
+      unimplemented);
+}
+
+TEST_F(TestServerTest, AutoAppliesConfigFlagsWhileRespectingScopedOverrides) {
+  class _greeting_config : public config {
+  public:
+    flags_type flags() override { return {{"test_srv_greeting", "bark"}}; }
+  };
+
+  handler_registry<_unit_echo_handler> echo_reg;
+  config_registry<_greeting_config> cfg_reg;
+
+  {
+    const scoped_flag_override reset_guard(
+        _greeting_flag, std::string("hello"));
+    // Active override takes precedence over auto-applied config flags.
+    test_server overridden_srv;
+    const _echo_resp overridden =
+        overridden_srv.call<_echo_service::echo>(_echo_req{.text = "one"});
+    EXPECT_EQ(overridden.text, "hello|prod:anon|one");
+  }
+
+  // Without an active override, test_server auto-applies config flags.
+  const scoped_flag_override restore_default(
+      _greeting_flag, std::string("hello"));
+  flags_internal::reset_all_flags();
+  test_server config_srv;
+  const _echo_resp from_config =
+      config_srv.call<_echo_service::echo>(_echo_req{.text = "two"});
+  EXPECT_EQ(from_config.text, "bark|prod:anon|two");
 }
 
 TEST_F(

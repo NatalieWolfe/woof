@@ -18,6 +18,7 @@
 #include "woof/context/context_container.h"
 #include "woof/context/context_registry.h"
 #include "woof/errors/status.h"
+#include "woof/flags/parser.h"
 #include "woof/service/cancellation.h"
 #include "woof/service/handler.h"
 #include "woof/service/rpc_metadata.h"
@@ -116,25 +117,31 @@ void test_server::attach_service_by_name(std::string_view service_name) {
 void test_server::start() {
   if (_started) { return; }
 
+  apply_config_flags();
+
   std::vector<context_dependency> root_deps;
   std::unordered_set<std::type_index> seen_deps;
   auto add_root_dep = [&](const context_dependency& dep) {
     if (seen_deps.insert(dep.type).second) { root_deps.push_back(dep); }
   };
 
-  for (const _attached_service& svc : _attached_services) {
-    for (const std::string& method_name : svc.method_names) {
-      const std::optional<service_internal::handler_descriptor> handler_desc =
-          service_internal::find_handler_descriptor(
-              svc.service_name, method_name);
-      if (!handler_desc.has_value()) {
-        throw std::runtime_error(
-            "Missing registered woof::handler for RPC method: " +
-            svc.service_name + "/" + method_name);
+  std::vector<service_internal::handler_descriptor> active_handlers;
+  if (_attached_services.empty()) {
+    active_handlers = service_internal::list_all_handlers();
+  } else {
+    for (const _attached_service& svc : _attached_services) {
+      std::vector<service_internal::handler_descriptor> svc_handlers =
+          service_internal::list_service_handlers(svc.service_name);
+      for (service_internal::handler_descriptor& handler_desc : svc_handlers) {
+        active_handlers.push_back(std::move(handler_desc));
       }
-      for (const context_dependency& dep : handler_desc->dependencies) {
-        add_root_dep(dep);
-      }
+    }
+  }
+
+  for (const service_internal::handler_descriptor& handler_desc :
+       active_handlers) {
+    for (const context_dependency& dep : handler_desc.dependencies) {
+      add_root_dep(dep);
     }
   }
 
@@ -200,7 +207,8 @@ void test_server::_execute_call(
     const call_options& options) {
   start();
 
-  if (!_attached_service_names.contains(std::string(service_name))) {
+  if (!_attached_service_names.empty() &&
+      !_attached_service_names.contains(std::string(service_name))) {
     throw std::logic_error(
         "Service is not attached to test_server: " + std::string(service_name));
   }
@@ -208,8 +216,8 @@ void test_server::_execute_call(
   const std::optional<service_internal::handler_descriptor> handler_desc =
       service_internal::find_handler_descriptor(service_name, method_name);
   if (!handler_desc.has_value()) {
-    throw std::runtime_error(
-        "Missing registered woof::handler for RPC method: " +
+    throw unimplemented(
+        "No registered woof::handler for RPC method: " +
         std::string(service_name) + "/" + std::string(method_name));
   }
 
