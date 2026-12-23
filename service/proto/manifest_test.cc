@@ -1,7 +1,7 @@
 #include <string>
 
-#include <google/protobuf/text_format.h>
-#include <gtest/gtest.h>
+#include "google/protobuf/text_format.h"
+#include "gtest/gtest.h"
 
 #include "service/proto/manifest.pb.h"
 
