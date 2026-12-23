@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include <google/protobuf/descriptor.h>
+#include "google/protobuf/descriptor.h"
 
 namespace woof::protoc {
 

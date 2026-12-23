@@ -2,9 +2,9 @@
 
 #include <string>
 
-#include <google/protobuf/descriptor.h>
-#include <google/protobuf/descriptor.pb.h>
-#include <gtest/gtest.h>
+#include "google/protobuf/descriptor.h"
+#include "google/protobuf/descriptor.pb.h"
+#include "gtest/gtest.h"
 
 namespace woof::protoc {
 namespace {
@@ -65,7 +65,7 @@ TEST_F(CcGeneratorTest, GeneratesUnaryServiceAndClientBridges) {
   EXPECT_NE(
       output.find("#include \"examples/echo/proto/example_service.grpc.pb.h\""),
       std::string::npos);
-  EXPECT_NE(output.find("#include <grpcpp/grpcpp.h>"), std::string::npos);
+  EXPECT_NE(output.find("#include \"grpcpp/grpcpp.h\""), std::string::npos);
   EXPECT_NE(
       output.find("#include \"woof/service/grpc_bridge.h\""),
       std::string::npos);

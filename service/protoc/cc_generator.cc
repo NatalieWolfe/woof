@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include <google/protobuf/descriptor.h>
+#include "google/protobuf/descriptor.h"
 
 #include "service/protoc/naming.h"
 
@@ -245,7 +245,7 @@ bool generate_cc(
        << "#include <stdexcept>\n"
        << "#include <string>\n"
        << "#include <utility>\n\n"
-       << "#include <grpcpp/grpcpp.h>\n\n"
+       << "#include \"grpcpp/grpcpp.h\"\n\n"
        << "#include \"" << base << ".grpc.pb.h\"\n"
        << "#include \"woof/co/future.h\"\n"
        << "#include \"woof/context/context.h\"\n"
