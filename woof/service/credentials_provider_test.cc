@@ -4,7 +4,7 @@
 #include <typeindex>
 #include <vector>
 
-#include <gtest/gtest.h>
+#include "gtest/gtest.h"
 
 #include "woof/co/inline_scheduler.h"
 #include "woof/co/sync_wait.h"
