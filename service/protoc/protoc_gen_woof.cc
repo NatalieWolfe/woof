@@ -9,6 +9,7 @@
 #include "google/protobuf/io/printer.h"
 #include "google/protobuf/io/zero_copy_stream.h"
 
+#include "service/protoc/cc_generator.h"
 #include "service/protoc/header_generator.h"
 #include "service/protoc/naming.h"
 
@@ -59,9 +60,16 @@ public:
     std::string header_content;
     if (!generate_header(file, &header_content, error)) { return false; }
 
+    std::string cc_content;
+    if (!generate_cc(file, &cc_content, error)) { return false; }
+
     const std::string base = strip_proto_extension(file->name());
+    if (!_write_generated_file(
+            generator_context, base + ".woof.h", header_content, error)) {
+      return false;
+    }
     return _write_generated_file(
-        generator_context, base + ".woof.h", header_content, error);
+        generator_context, base + ".woof.cc", cc_content, error);
   }
 };
 
