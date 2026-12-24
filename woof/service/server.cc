@@ -29,6 +29,7 @@
 #include "woof/context/context_container.h"
 #include "woof/context/context_registry.h"
 #include "woof/flags/flags.h"
+#include "woof/flags/parser.h"
 #include "woof/service/credentials_provider.h"
 #include "woof/service/grpc_bridge.h"
 #include "woof/service/handler.h"
