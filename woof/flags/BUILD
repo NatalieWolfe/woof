@@ -14,3 +14,22 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "flag_registry",
+    srcs = ["flag_registry.cc"],
+    hdrs = ["flag_registry.h"],
+    deps = [
+        ":fixed_string",
+    ],
+)
+
+cc_test(
+    name = "flag_registry_test",
+    size = "small",
+    srcs = ["flag_registry_test.cc"],
+    deps = [
+        ":flag_registry",
+        "@googletest//:gtest_main",
+    ],
+)
