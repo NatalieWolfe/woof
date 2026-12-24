@@ -142,3 +142,30 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "rpc_observer",
+    srcs = ["rpc_observer.cc"],
+    hdrs = ["rpc_observer.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//woof/context",
+        "//woof/errors:status",
+    ],
+)
+
+cc_test(
+    name = "rpc_observer_test",
+    size = "small",
+    srcs = ["rpc_observer_test.cc"],
+    deps = [
+        ":rpc_observer",
+        "//woof/co:inline_scheduler",
+        "//woof/co:sync_wait",
+        "//woof/context",
+        "//woof/context:context_container",
+        "//woof/context:context_registry",
+        "//woof/errors:status",
+        "@googletest//:gtest_main",
+    ],
+)
