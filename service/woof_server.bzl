@@ -68,6 +68,7 @@ def _woof_server_codegen_impl(ctx):
         '#include "absl/log/globals.h"',
         '#include "absl/log/initialize.h"',
         '#include "woof/flags/flags.h"',
+        '#include "woof/flags/parser.h"',
         '#include "woof/service/server.h"',
         "",
         "int main(int argc, char* argv[]) {",
@@ -221,6 +222,7 @@ def woof_server(
         visibility = ["//visibility:private"],
         deps = services + deps + [
             Label("//woof/flags"),
+            Label("//woof/flags:parser"),
             Label("//woof/service:server"),
             Label("@abseil-cpp//absl/base:log_severity"),
             Label("@abseil-cpp//absl/flags:parse"),
