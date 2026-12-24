@@ -33,3 +33,23 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "parser",
+    srcs = ["parser.cc"],
+    hdrs = ["parser.h"],
+    deps = [
+        ":flag_registry",
+    ],
+)
+
+cc_test(
+    name = "parser_test",
+    size = "small",
+    srcs = ["parser_test.cc"],
+    deps = [
+        ":flag_registry",
+        ":parser",
+        "@googletest//:gtest_main",
+    ],
+)
