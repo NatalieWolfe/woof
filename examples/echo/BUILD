@@ -15,7 +15,7 @@ cc_test(
         "//woof/context:context_container",
         "//woof/context:context_registry",
         "//woof/errors:status",
-        "//woof/flags",
+        "//woof/flags:scoped_override",
         "//woof/testing:child_process",
         "@googletest//:gtest",
     ],

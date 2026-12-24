@@ -15,7 +15,7 @@
 #include "woof/context/context_container.h"
 #include "woof/context/context_registry.h"
 #include "woof/errors/status.h"
-#include "woof/flags/flags.h"
+#include "woof/flags/scoped_override.h"
 #include "woof/testing/child_process.h"
 #include "gtest/gtest.h"
 
