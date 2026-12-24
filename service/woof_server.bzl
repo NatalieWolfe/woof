@@ -81,8 +81,8 @@ def _woof_server_codegen_impl(ctx):
             "    for (const woof::flags_internal::flag_info& info :",
             "         woof::flags_internal::list_flag_descriptors()) {",
             ('      if (info.name == "port" &&'),
-            ("          info.tier == " +
-             "woof::flags_internal::flag_tier::DEFAULT) {"),
+            ("          info.source == " +
+             "woof::flags_internal::flag_value_source::DEFAULT) {"),
             "        options.port = static_cast<std::uint16_t>({});".format(
                 ctx.attr.port,
             ),
