@@ -51,5 +51,21 @@ TEST(AbslInteropTest, ParsesBothWoofAndAbslFlagsPreservingPositionalArgs) {
   EXPECT_STREQ(result.remaining_args[2], "pos_two");
 }
 
+TEST(AbslInteropTest, HelpOutputIncludesBothWoofAndAbslFlags) {
+  std::vector<std::string> storage = {"test_binary", "--help"};
+  std::vector<char*> argv;
+  argv.reserve(storage.size());
+  for (std::string& item : storage) { argv.push_back(item.data()); }
+
+  std::ostringstream help_out;
+  const parse_flags_result result =
+      try_parse_flags(static_cast<int>(argv.size()), argv.data(), help_out);
+
+  EXPECT_TRUE(result.help_requested);
+  EXPECT_NE(help_out.str().find("--woof_target"), std::string::npos);
+  EXPECT_NE(help_out.str().find("--absl_greeting"), std::string::npos);
+  EXPECT_NE(help_out.str().find("--absl_count"), std::string::npos);
+}
+
 } // namespace
 } // namespace woof

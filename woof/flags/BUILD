@@ -40,6 +40,7 @@ cc_library(
     hdrs = ["parser.h"],
     implementation_deps = [
         "@abseil-cpp//absl/flags:parse",
+        "@abseil-cpp//absl/flags:reflection",
     ],
     deps = [
         ":flag_registry",

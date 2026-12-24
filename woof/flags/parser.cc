@@ -1,5 +1,6 @@
 #include "woof/flags/parser.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <format>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include "absl/flags/parse.h"
+#include "absl/flags/reflection.h"
 #include "woof/flags/flag_registry.h"
 
 namespace woof {
@@ -260,13 +262,35 @@ std::string format_flags_help() {
   stream << "woof flags:\n";
   if (descriptors.empty()) {
     stream << "  (none)\n";
-    return stream.str();
+  } else {
+    for (const flags_internal::flag_info& info : descriptors) {
+      stream << "  --" << info.name << " (" << info.type_name
+             << ", default=" << info.default_value << ")";
+      if (!info.help.empty()) stream << ": " << info.help;
+      stream << "\n";
+    }
   }
-  for (const flags_internal::flag_info& info : descriptors) {
-    stream << "  --" << info.name << " (" << info.type_name
-           << ", default=" << info.default_value << ")";
-    if (!info.help.empty()) stream << ": " << info.help;
-    stream << "\n";
+
+  std::vector<const absl::CommandLineFlag*> absl_flags;
+  for (const auto& [name, flag] : absl::GetAllFlags()) {
+    if (flag != nullptr && !flag->IsRetired()) absl_flags.push_back(flag);
+  }
+  if (!absl_flags.empty()) {
+    std::sort(
+        absl_flags.begin(),
+        absl_flags.end(),
+        [](const absl::CommandLineFlag* left,
+           const absl::CommandLineFlag* right) {
+          return left->Name() < right->Name();
+        });
+    stream << "\nabsl flags:\n";
+    for (const absl::CommandLineFlag* flag : absl_flags) {
+      stream << "  --" << flag->Name() << " (default=" << flag->DefaultValue()
+             << ")";
+      const std::string help = flag->Help();
+      if (!help.empty()) stream << ": " << help;
+      stream << "\n";
+    }
   }
   return stream.str();
 }
