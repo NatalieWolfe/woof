@@ -1,6 +1,6 @@
 #include "woof/flags/parser.h"
 
-#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <format>
@@ -16,8 +16,6 @@
 #include <utility>
 #include <vector>
 
-#include "absl/flags/parse.h"
-#include "absl/flags/reflection.h"
 #include "woof/flags/flag_registry.h"
 
 namespace woof {
@@ -119,8 +117,8 @@ void apply_config_maps(
                 config.registered_at.file_name(),
                 config.registered_at.line()));
       }
-      auto [iterator, inserted] = seen_values.emplace(flag_name, raw_value);
-      if (!inserted && iterator->second != raw_value) {
+      auto [itr, inserted] = seen_values.emplace(flag_name, raw_value);
+      if (!inserted && itr->second != raw_value) {
         conflicts.insert(flag_name);
       }
       if (overwrite_existing_config) {
@@ -134,18 +132,16 @@ void apply_config_maps(
   }
 }
 
-// Parses CLI tokens, updating flags at CLI source and clearing resolved
-// conflicts. Populates absl_args (preserving "--" for Abseil) and
+// Parses CLI tokens, updating flags at CLI source, clearing resolved conflicts,
+// and collecting unused arguments (preserving "--", "--help", and "-h") into
 // result.remaining_args.
 void parse_cli_tokens(
     int argc,
     char* argv[],
     std::ostream& help_out,
     std::set<std::string>& conflicts,
-    std::vector<char*>& absl_args,
     parse_flags_result& result) {
   if (argc <= 0 || argv == nullptr) return;
-  absl_args.push_back(argv[0]);
   result.remaining_args.push_back(argv[0]);
 
   bool stop_parsing = false;
@@ -153,13 +149,12 @@ void parse_cli_tokens(
   for (int index = 1; index < argc; ++index) {
     const std::string_view token(argv[index]);
     if (stop_parsing) {
-      absl_args.push_back(argv[index]);
       result.remaining_args.push_back(argv[index]);
       continue;
     }
     if (token == "--") {
       stop_parsing = true;
-      absl_args.push_back(argv[index]);
+      result.remaining_args.push_back(argv[index]);
       continue;
     }
     if (token == "--help" || token == "-h") {
@@ -168,10 +163,10 @@ void parse_cli_tokens(
         help_out << format_flags_help();
         help_written = true;
       }
+      result.remaining_args.push_back(argv[index]);
       continue;
     }
     if (!token.starts_with("--") || token.size() <= 2) {
-      absl_args.push_back(argv[index]);
       result.remaining_args.push_back(argv[index]);
       continue;
     }
@@ -187,7 +182,6 @@ void parse_cli_tokens(
             name, value, flags_internal::flag_value_source::CLI);
         conflicts.erase(std::string(name));
       } else {
-        absl_args.push_back(argv[index]);
         result.remaining_args.push_back(argv[index]);
       }
       continue;
@@ -248,7 +242,6 @@ void parse_cli_tokens(
       if (matched_negation) continue;
     }
 
-    absl_args.push_back(argv[index]);
     result.remaining_args.push_back(argv[index]);
   }
 }
@@ -262,35 +255,13 @@ std::string format_flags_help() {
   stream << "woof flags:\n";
   if (descriptors.empty()) {
     stream << "  (none)\n";
-  } else {
-    for (const flags_internal::flag_info& info : descriptors) {
-      stream << "  --" << info.name << " (" << info.type_name
-             << ", default=" << info.default_value << ")";
-      if (!info.help.empty()) stream << ": " << info.help;
-      stream << "\n";
-    }
+    return stream.str();
   }
-
-  std::vector<const absl::CommandLineFlag*> absl_flags;
-  for (const auto& [name, flag] : absl::GetAllFlags()) {
-    if (flag != nullptr && !flag->IsRetired()) absl_flags.push_back(flag);
-  }
-  if (!absl_flags.empty()) {
-    std::sort(
-        absl_flags.begin(),
-        absl_flags.end(),
-        [](const absl::CommandLineFlag* left,
-           const absl::CommandLineFlag* right) {
-          return left->Name() < right->Name();
-        });
-    stream << "\nabsl flags:\n";
-    for (const absl::CommandLineFlag* flag : absl_flags) {
-      stream << "  --" << flag->Name() << " (default=" << flag->DefaultValue()
-             << ")";
-      const std::string help = flag->Help();
-      if (!help.empty()) stream << ": " << help;
-      stream << "\n";
-    }
+  for (const flags_internal::flag_info& info : descriptors) {
+    stream << "  --" << info.name << " (" << info.type_name
+           << ", default=" << info.default_value << ")";
+    if (!info.help.empty()) stream << ": " << info.help;
+    stream << "\n";
   }
   return stream.str();
 }
@@ -314,30 +285,33 @@ void apply_config_flags() {
 }
 
 parse_flags_result
-try_parse_flags(int argc, char* argv[], std::ostream& help_out) {
+try_parse_flags(int& argc, char* argv[], std::ostream& help_out) {
   flags_internal::reset_all_flags();
 
   const std::vector<collected_config> configs = collect_config_maps();
   std::set<std::string> conflicts;
   apply_config_maps(configs, true, conflicts);
 
-  std::vector<char*> absl_args;
   parse_flags_result result;
-  parse_cli_tokens(argc, argv, help_out, conflicts, absl_args, result);
-  if (!result.help_requested) {
-    throw_on_conflicts(conflicts);
-    if (!absl_args.empty()) {
-      const int remaining_argc = static_cast<int>(absl_args.size());
-      result.remaining_args =
-          absl::ParseCommandLine(remaining_argc, absl_args.data());
+  parse_cli_tokens(argc, argv, help_out, conflicts, result);
+  if (!result.help_requested) throw_on_conflicts(conflicts);
+
+  if (argc > 0 && argv != nullptr) {
+    const int original_argc = argc;
+    const int new_argc = static_cast<int>(result.remaining_args.size());
+    for (int index = 0; index < new_argc; ++index) {
+      argv[index] = result.remaining_args[static_cast<std::size_t>(index)];
     }
+    if (new_argc < original_argc) argv[new_argc] = nullptr;
+    argc = new_argc;
   }
   return result;
 }
 
-std::vector<char*> parse_flags(int argc, char* argv[]) {
+std::vector<char*>
+parse_flags(int& argc, char* argv[], const parse_flags_options& options) {
   parse_flags_result result = try_parse_flags(argc, argv, std::cout);
-  if (result.help_requested) std::exit(0);
+  if (result.help_requested && options.exit_on_help) std::exit(0);
   return result.remaining_args;
 }
 

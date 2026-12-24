@@ -38,10 +38,6 @@ cc_library(
     name = "parser",
     srcs = ["parser.cc"],
     hdrs = ["parser.h"],
-    implementation_deps = [
-        "@abseil-cpp//absl/flags:parse",
-        "@abseil-cpp//absl/flags:reflection",
-    ],
     deps = [
         ":flag_registry",
     ],
@@ -66,6 +62,7 @@ cc_test(
         ":flag_registry",
         ":parser",
         "@abseil-cpp//absl/flags:flag",
+        "@abseil-cpp//absl/flags:parse",
         "@googletest//:gtest_main",
     ],
 )
