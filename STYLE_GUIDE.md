@@ -22,9 +22,11 @@ int SchemaVersion;
 
 ## Variable Names
 Use full words for variable names. Avoid abbreviations and single-letter
-variable names except for well-established patterns (e.g. `itr`, `i`, `j`, `k`
-for loop iterators). Use a leading underscore `_` for all private members,
-including private member variables, functions, structs, and classes.
+variable names except for well-established patterns (e.g. `itr`, `i`, `j`, `k`,
+`lhs`, `rhs`, `str`). Use a leading underscore `_` for all private class
+members, including private member variables, functions, structs, and classes.
+Do not use a leading `_` on function-local definitions or `_g_` prefixes on
+globals, and prefer omitting it in anonymous namespaces as well.
 
 **Good:**
 ```cpp
@@ -52,16 +54,21 @@ class my_class {
 ```
 
 ## Capital Snake Case
-Global constants and enum values must use `CAPITAL_SNAKE_CASE`.
+Global constants and enum values must use `CAPITAL_SNAKE_CASE`. STL-style
+type-trait variable templates (`*_v`) are an exception and use `snake_case`.
 
 **Good:**
 ```cpp
 constexpr int DEFAULT_PORT = 50051;
 enum class credentials_mode { INSECURE, TLS, MTLS };
+template <typename T>
+inline constexpr bool is_chrono_duration_v = is_chrono_duration<T>::value;
 ```
 **Bad:**
 ```cpp
 constexpr int default_port = 50051;
+template <typename T>
+inline constexpr bool IS_CHRONO_DURATION_V = is_chrono_duration<T>::value;
 ```
 
 ## Pascal Case
@@ -106,11 +113,21 @@ Do not put large inline functions into headers to avoid creating .cc files.
 Inline functions in headers should be short, one or two lines.
 
 ## Absolute Includes
-Include all project files using their full path from the workspace root.
+Include all project files using their full path from the workspace root. Include
+third-party dependency headers (such as `gtest`, `absl`, `grpcpp`, and
+`google/protobuf`) using double quotes; reserve angle brackets `<...>` for C/C++
+standard library and system headers.
 
 **Good:**
 ```cpp
+#include <string>
+
+#include "gtest/gtest.h"
 #include "woof/errors/status.h"
+```
+**Bad:**
+```cpp
+#include <gtest/gtest.h>
 ```
 
 ## Embedded Code In Raw Strings
@@ -137,6 +154,15 @@ Prefer `std::generator`, `std::string_view`, `std::span`, and
 where ignoring the return value is likely a bug (e.g., `empty()`, `size()`,
 coroutines). Use `std::views` pipe chains.
 
+For static registration APIs (such as flag, config, or descriptor registries),
+capture `std::source_location` (defaulted to `std::source_location::current()`)
+and include `file_name():line()` in diagnostic errors for duplicates or
+misconfigurations.
+
+Prefer designated initializers for aggregate structs, and omit the redundant
+struct type name when passing braced initialization directly to a function or
+container method (e.g. `entries.push_back({.id = id, .name = name});`).
+
 ## Reuse Existing Utilities
 Prefer existing repository utilities (such as `//woof/errors:status`,
 `//woof/co:future`, `//woof/flags`) and standard/third-party library helpers
@@ -151,6 +177,17 @@ thread-safety guarantees (e.g., "thread-safe," "thread-compatible," or
 Use `std::atomic` only for simple, independent counters. For complex state
 transitions (e.g., coordinating head and tail in a circular buffer), prefer
 `std::mutex` to ensure consistency across multiple variables.
+
+Name helper functions that operate on mutex-protected state without acquiring
+the mutex themselves with an `_unsafe` suffix, and note in their comment that
+the caller must hold the mutex.
+
+**Good:**
+```cpp
+// Looks up a flag descriptor by name. Caller must hold state.mutex.
+flag_descriptor& find_descriptor_unsafe(
+    registry_state& state, std::string_view name);
+```
 
 ## Bazel Naming
 All Bazel targets must be `snake_case`.
@@ -258,9 +295,10 @@ Keep a blank comment line between blocks of tags.
  */
 ```
 
-For private member functions and internal anonymous-namespace helpers, add at
-least a brief one-line `//` comment describing what the helper does (including
-any locking preconditions); full Doxygen blocks are not required.
+For private member functions and non-public helpers (in anonymous namespaces or
+`*_internal` namespaces), add at least a brief `//` line comment describing what
+the helper does (including any locking preconditions); full Doxygen blocks are
+not required.
 
 ## Single-line Blocks
 Simple if/for/while statements may be written on a single line without braces if
@@ -362,8 +400,16 @@ handles multiple distinct stages or branches, decompose each logical sub-task
 into a smaller, well-named function (private member or anonymous
 namespace helper).
 
-## Bazel Target Visibility
+## Bazel Target Visibility & Layout
 Only add visibility rules to Bazel targets as needed. When adding a new target
 that does not yet have any dependents, do not include a visibility rule. Only
 use `//visibility:public` for truly general-purpose targets, like utilities in
 `//woof/errors`.
+
+Keep `BUILD` files organized: sort `cc_library` targets alphabetically (with
+each `cc_test` directly next to the library it tests), placing high-level
+packaging targets (such as `woof_node`) at the end when that reads more
+naturally. Omit redundant target names in Bazel labels when the target name
+matches its package directory (e.g. `//woof/flags` rather than
+`//woof/flags:flags`). Commit `sh_test` scripts with executable (`0755`)
+permissions directly rather than wrapping them in a `chmod` `genrule`.
