@@ -1,0 +1,15 @@
+edition = "2024";
+
+package woof.example;
+
+service ExampleService {
+  rpc Echo(EchoRequest) returns (EchoResponse) {}
+}
+
+message EchoRequest {
+  string in = 1;
+}
+
+message EchoResponse {
+  string out = 1;
+}
