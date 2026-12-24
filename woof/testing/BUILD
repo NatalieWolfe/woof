@@ -1,6 +1,24 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 cc_library(
+    name = "child_process",
+    testonly = True,
+    srcs = ["child_process.cc"],
+    hdrs = ["child_process.h"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "child_process_test",
+    size = "small",
+    srcs = ["child_process_test.cc"],
+    deps = [
+        ":child_process",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "test_server",
     testonly = True,
     srcs = ["test_server.cc"],

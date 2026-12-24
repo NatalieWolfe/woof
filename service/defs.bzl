@@ -16,11 +16,18 @@ load(
     _WoofNodeInfo = "WoofNodeInfo",
     _woof_node = "woof_node",
 )
+load(
+    ":woof_server.bzl",
+    _WoofServerInfo = "WoofServerInfo",
+    _woof_server = "woof_server",
+)
 
 WoofGrpcInfo = _WoofGrpcInfo
 WoofManifestInfo = _WoofManifestInfo
 WoofNodeInfo = _WoofNodeInfo
+WoofServerInfo = _WoofServerInfo
 woof_grpc = _woof_grpc
 woof_manifest = _woof_manifest
 woof_node = _woof_node
 woof_node_type = _woof_node_type
+woof_server = _woof_server
