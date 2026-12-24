@@ -17,6 +17,7 @@ cc_test(
     deps = [
         ":config",
         "//woof/flags",
+        "//woof/flags:parser",
         "@googletest//:gtest_main",
     ],
 )

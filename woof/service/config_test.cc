@@ -10,6 +10,7 @@
 #include "gtest/gtest.h"
 
 #include "woof/flags/flags.h"
+#include "woof/flags/parser.h"
 
 namespace woof {
 namespace {
