@@ -113,3 +113,32 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "credentials_provider",
+    srcs = ["credentials_provider.cc"],
+    hdrs = ["credentials_provider.h"],
+    alwayslink = True,
+    implementation_deps = [
+        "//woof/context:context_registry",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//woof/context",
+    ],
+)
+
+cc_test(
+    name = "credentials_provider_test",
+    size = "small",
+    srcs = ["credentials_provider_test.cc"],
+    deps = [
+        ":credentials_provider",
+        "//woof/co:inline_scheduler",
+        "//woof/co:sync_wait",
+        "//woof/context",
+        "//woof/context:context_container",
+        "//woof/context:context_registry",
+        "@googletest//:gtest_main",
+    ],
+)
