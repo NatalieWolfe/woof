@@ -21,3 +21,30 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "cancellation",
+    srcs = ["cancellation.cc"],
+    hdrs = ["cancellation.h"],
+    alwayslink = True,
+    implementation_deps = [
+        "//woof/context:context_registry",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//woof/context",
+    ],
+)
+
+cc_test(
+    name = "cancellation_test",
+    size = "small",
+    srcs = ["cancellation_test.cc"],
+    deps = [
+        ":cancellation",
+        "//woof/co:inline_scheduler",
+        "//woof/co:sync_wait",
+        "//woof/context:context_container",
+        "@googletest//:gtest_main",
+    ],
+)
