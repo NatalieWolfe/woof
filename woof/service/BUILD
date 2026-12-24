@@ -169,3 +169,53 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "grpc_bridge",
+    srcs = ["grpc_bridge.cc"],
+    hdrs = ["grpc_bridge.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":call_options",
+        ":cancellation",
+        ":credentials_provider",
+        ":handler",
+        ":rpc_metadata",
+        ":rpc_observer",
+        "//woof/co:event_engine_scheduler",
+        "//woof/co:future",
+        "//woof/co:scheduler",
+        "//woof/context:context_container",
+        "//woof/errors:grpc_status",
+        "//woof/errors:status",
+        "@abseil-cpp//absl/log",
+        "@grpc//:grpc++",
+    ],
+)
+
+cc_test(
+    name = "grpc_bridge_test",
+    size = "small",
+    srcs = ["grpc_bridge_test.cc"],
+    deps = [
+        ":call_options",
+        ":cancellation",
+        ":credentials_provider",
+        ":grpc_bridge",
+        ":handler",
+        ":rpc_metadata",
+        ":rpc_observer",
+        "//woof/co:event_engine_scheduler",
+        "//woof/co:future",
+        "//woof/co:inline_scheduler",
+        "//woof/co:sleep",
+        "//woof/co:sync_wait",
+        "//woof/co:when_all",
+        "//woof/context:context_container",
+        "//woof/context:context_registry",
+        "//woof/errors:grpc_status",
+        "//woof/errors:status",
+        "@googletest//:gtest_main",
+        "@grpc//:grpc++",
+    ],
+)
