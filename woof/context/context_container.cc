@@ -202,6 +202,10 @@ context_container::~context_container() {
   _destroy_instances_from(0);
 }
 
+std::unique_ptr<context_container> context_container::create_child() const {
+  return std::make_unique<context_container>(_child_tag{}, this);
+}
+
 void context_container::_store_override_instance(
     std::type_index type,
     context_scope scope,
@@ -225,14 +229,16 @@ std::optional<context_internal::context_descriptor>
 context_container::_find_descriptor(std::type_index type) const {
   auto itr = _factory_overrides.find(type);
   if (itr != _factory_overrides.end()) { return itr->second; }
+  if (_parent != nullptr) { return _parent->_find_descriptor(type); }
   return context_internal::find_context_descriptor(type);
 }
 
 const context_container::_instance_entry*
 context_container::_find_instance_entry(std::type_index type) const noexcept {
   auto itr = _instances.find(type);
-  if (itr == _instances.end()) { return nullptr; }
-  return &itr->second;
+  if (itr != _instances.end()) { return &itr->second; }
+  if (_parent != nullptr) { return _parent->_find_instance_entry(type); }
+  return nullptr;
 }
 
 void* context_container::_require_instance(std::type_index type) const {
@@ -338,8 +344,30 @@ future<void> context_container::init_server_contexts(
       std::vector<context_dependency>(roots.begin(), roots.end()), sched);
 }
 
+future<void> context_container::init_request_contexts(
+    std::span<const context_dependency> roots, co::scheduler& sched) {
+  return _init_request_contexts_impl(
+      std::vector<context_dependency>(roots.begin(), roots.end()), sched);
+}
+
 future<void> context_container::_init_server_contexts_impl(
     std::vector<context_dependency> roots, co::scheduler& sched) {
+  if (_parent != nullptr) {
+    throw std::logic_error(
+        "init_server_contexts cannot be called on a child container.");
+  }
+  co_await _execute_dag(std::move(roots), context_scope::SERVER, sched);
+}
+
+future<void> context_container::_init_request_contexts_impl(
+    std::vector<context_dependency> roots, co::scheduler& sched) {
+  co_await _execute_dag(std::move(roots), context_scope::REQUEST, sched);
+}
+
+future<void> context_container::_execute_dag(
+    std::vector<context_dependency> roots,
+    context_scope target_scope,
+    co::scheduler& sched) {
   validate(roots);
 
   std::unordered_map<std::type_index, std::size_t> node_indices;
@@ -350,6 +378,13 @@ future<void> context_container::_init_server_contexts_impl(
     if (!visited.insert(node.type).second) { return; }
     if (_find_instance_entry(node.type) != nullptr) { return; }
 
+    if (target_scope == context_scope::REQUEST &&
+        node.scope == context_scope::SERVER) {
+      throw std::runtime_error(
+          "Server context is not initialized in parent container: " +
+          context_internal::readable_type_name(node.type));
+    }
+
     std::optional<context_internal::context_descriptor> desc =
         _find_descriptor(node.type);
     if (!desc.has_value()) { return; }
@@ -358,7 +393,7 @@ future<void> context_container::_init_server_contexts_impl(
       self(self, dep);
     }
 
-    if (desc->scope == context_scope::SERVER) {
+    if (desc->scope == target_scope) {
       std::size_t idx = nodes.size();
       node_indices.emplace(desc->type, idx);
       nodes.push_back(_dag_node{.descriptor = std::move(*desc)});
@@ -384,9 +419,15 @@ future<void> context_container::_init_server_contexts_impl(
   }
 
   std::unordered_map<std::type_index, void*> live_ptrs;
-  for (const auto& [type, entry] : _instances) {
-    live_ptrs.emplace(type, entry.instance.get());
-  }
+  auto populate_ptrs = [&](auto& self,
+                           const context_container* current) -> void {
+    if (current == nullptr) { return; }
+    self(self, current->_parent);
+    for (const auto& [type, entry] : current->_instances) {
+      live_ptrs.insert_or_assign(type, entry.instance.get());
+    }
+  };
+  populate_ptrs(populate_ptrs, this);
 
   _dag_execution_state state;
   state.live_ptrs = &live_ptrs;

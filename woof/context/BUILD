@@ -75,3 +75,22 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "context_container_request_test",
+    size = "small",
+    srcs = ["context_container_request_test.cc"],
+    deps = [
+        ":context",
+        ":context_container",
+        ":context_registry",
+        "//woof/co:event_engine_scheduler",
+        "//woof/co:future",
+        "//woof/co:inline_scheduler",
+        "//woof/co:sleep",
+        "//woof/co:sync_wait",
+        "//woof/co:when_all",
+        "//woof/co:yield",
+        "@googletest//:gtest_main",
+    ],
+)
