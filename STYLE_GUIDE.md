@@ -406,8 +406,10 @@ that does not yet have any dependents, do not include a visibility rule. Only
 use `//visibility:public` for truly general-purpose targets, like utilities in
 `//woof/errors`.
 
-Place `cc_test` targets directly next to the `cc_library` target they test. Omit
-redundant target names in Bazel labels when the target name matches its package
-directory (e.g. `//woof/flags` rather than `//woof/flags:flags`). Commit
-`sh_test` scripts with executable (`0755`) permissions directly rather than
-wrapping them in a `chmod` `genrule`.
+Keep `BUILD` files organized: sort `cc_library` targets alphabetically (with
+each `cc_test` directly next to the library it tests), placing high-level
+packaging targets (such as `woof_node`) at the end when that reads more
+naturally. Omit redundant target names in Bazel labels when the target name
+matches its package directory (e.g. `//woof/flags` rather than
+`//woof/flags:flags`). Commit `sh_test` scripts with executable (`0755`)
+permissions directly rather than wrapping them in a `chmod` `genrule`.
