@@ -77,11 +77,11 @@ std::string ascii_lower(std::string_view input) {
 // Looks up a flag descriptor by name. Caller must hold state.mutex.
 flag_descriptor&
 find_descriptor_unsafe(registry_state& state, std::string_view name) {
-  auto iterator = state.descriptors.find(name);
-  if (iterator == state.descriptors.end()) {
+  auto itr = state.descriptors.find(name);
+  if (itr == state.descriptors.end()) {
     throw std::invalid_argument("Unknown flag: " + std::string(name));
   }
-  return iterator->second;
+  return itr->second;
 }
 
 // Extracts an unsigned numeric prefix token from remaining duration text.
@@ -253,12 +253,11 @@ parse_duration_parts(std::string_view raw) {
     const std::variant<std::int64_t, double> value =
         parse_duration_number(number_token, is_negative, raw);
     const duration_unit unit = match_duration_unit(remaining, raw);
-    components.push_back(
-        parsed_duration_component{
-            .value = value,
-            .unit_numerator = unit.numerator,
-            .unit_denominator = unit.denominator,
-        });
+    components.push_back({
+        .value = value,
+        .unit_numerator = unit.numerator,
+        .unit_denominator = unit.denominator,
+    });
   }
   return components;
 }
@@ -283,15 +282,15 @@ std::uint64_t register_flag(flag_descriptor descriptor) {
   const std::uint64_t registration_id = state.next_registration_id++;
   descriptor.registration_id = registration_id;
   const std::source_location location = descriptor.defined_at;
-  const auto [iterator, inserted] =
+  const auto [itr, inserted] =
       state.descriptors.emplace(descriptor.name, std::move(descriptor));
   if (!inserted) {
-    const std::source_location& existing = iterator->second.defined_at;
+    const std::source_location& existing = itr->second.defined_at;
     throw std::runtime_error(
         std::format(
             "Duplicate flag registration '{}' at {}:{} "
             "(previously registered at {}:{}).",
-            iterator->second.name,
+            itr->second.name,
             location.file_name(),
             location.line(),
             existing.file_name(),
@@ -303,10 +302,10 @@ std::uint64_t register_flag(flag_descriptor descriptor) {
 void unregister_flag(
     std::string_view name, std::uint64_t registration_id) noexcept {
   auto [lock, state] = get_registry_state();
-  auto iterator = state.descriptors.find(name);
-  if (iterator != state.descriptors.end() &&
-      iterator->second.registration_id == registration_id) {
-    state.descriptors.erase(iterator);
+  auto itr = state.descriptors.find(name);
+  if (itr != state.descriptors.end() &&
+      itr->second.registration_id == registration_id) {
+    state.descriptors.erase(itr);
   }
 }
 
@@ -315,23 +314,22 @@ std::vector<flag_info> list_flag_descriptors() {
   std::vector<flag_info> result;
   result.reserve(state.descriptors.size());
   for (const auto& [name, descriptor] : state.descriptors) {
-    result.push_back(
-        flag_info{
-            .name = descriptor.name,
-            .type_name = descriptor.type_name,
-            .help = descriptor.help,
-            .default_value = descriptor.default_value,
-            .current_value = descriptor.format(descriptor.storage),
-            .defined_at = descriptor.defined_at,
-            .is_bool = descriptor.is_bool,
-            .source = descriptor.source,
-        });
+    result.push_back({
+        .name = descriptor.name,
+        .type_name = descriptor.type_name,
+        .help = descriptor.help,
+        .default_value = descriptor.default_value,
+        .current_value = descriptor.format(descriptor.storage),
+        .defined_at = descriptor.defined_at,
+        .is_bool = descriptor.is_bool,
+        .source = descriptor.source,
+    });
   }
   std::sort(
       result.begin(),
       result.end(),
-      [](const flag_info& left, const flag_info& right) {
-        return left.name < right.name;
+      [](const flag_info& lhs, const flag_info& rhs) {
+        return lhs.name < rhs.name;
       });
   return result;
 }
@@ -402,11 +400,10 @@ set_flag_override_string(std::string_view name, std::string_view raw) {
 void restore_flag_override(override_snapshot&& snapshot) noexcept {
   if (snapshot.name.empty()) return;
   auto [lock, state] = get_registry_state();
-  auto iterator = state.descriptors.find(snapshot.name);
-  if (iterator == state.descriptors.end()) return;
-  iterator->second.restore(
-      iterator->second.storage, std::move(snapshot.previous_value));
-  iterator->second.source = snapshot.previous_source;
+  auto itr = state.descriptors.find(snapshot.name);
+  if (itr == state.descriptors.end()) return;
+  itr->second.restore(itr->second.storage, std::move(snapshot.previous_value));
+  itr->second.source = snapshot.previous_source;
 }
 
 } // namespace woof::flags_internal

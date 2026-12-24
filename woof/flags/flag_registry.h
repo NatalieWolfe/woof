@@ -678,7 +678,7 @@ public:
   explicit flag_registry(
       std::source_location location = std::source_location::current())
       : _value(Default.to_value()) {
-    flags_internal::flag_descriptor descriptor{
+    _registration_id = flags_internal::register_flag({
         .name = std::string(Name.view()),
         .type_name = flag_traits<T>::type_name(),
         .help = std::string(Help.view()),
@@ -717,8 +717,7 @@ public:
         .format = +[](const std::any& storage) -> std::string {
           return flag_traits<T>::format(*std::any_cast<T*>(storage));
         },
-    };
-    _registration_id = flags_internal::register_flag(std::move(descriptor));
+    });
   }
 
   flag_registry(const flag_registry&) = delete;
