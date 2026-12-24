@@ -40,6 +40,7 @@ cc_test(
         "//woof/context:context_registry",
         "//woof/errors:status",
         "//woof/flags",
+        "//woof/flags:scoped_override",
         "//woof/service:call_options",
         "//woof/service:cancellation",
         "//woof/service:config",

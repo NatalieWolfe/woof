@@ -19,6 +19,7 @@
 #include "woof/context/context_registry.h"
 #include "woof/errors/status.h"
 #include "woof/flags/flags.h"
+#include "woof/flags/scoped_override.h"
 #include "woof/service/call_options.h"
 #include "woof/service/cancellation.h"
 #include "woof/service/config.h"
