@@ -75,3 +75,41 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "call_options",
+    hdrs = ["call_options.h"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "handler",
+    srcs = ["handler.cc"],
+    hdrs = ["handler.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//woof/co:future",
+        "//woof/context",
+        "//woof/context:context_container",
+        "//woof/context:context_registry",
+    ],
+)
+
+cc_test(
+    name = "handler_test",
+    size = "small",
+    srcs = ["handler_test.cc"],
+    deps = [
+        ":call_options",
+        ":cancellation",
+        ":handler",
+        ":rpc_metadata",
+        "//woof/co:future",
+        "//woof/co:inline_scheduler",
+        "//woof/co:sync_wait",
+        "//woof/context",
+        "//woof/context:context_container",
+        "//woof/context:context_registry",
+        "@googletest//:gtest_main",
+    ],
+)
