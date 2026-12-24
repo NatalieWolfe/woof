@@ -1,6 +1,30 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 cc_library(
+    name = "event_engine_scheduler",
+    srcs = ["event_engine_scheduler.cc"],
+    hdrs = ["event_engine_scheduler.h"],
+    implementation_deps = [
+        "@grpc//:grpc++",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":scheduler",
+    ],
+)
+
+cc_test(
+    name = "event_engine_scheduler_test",
+    size = "small",
+    srcs = ["event_engine_scheduler_test.cc"],
+    deps = [
+        ":event_engine_scheduler",
+        ":scheduler",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "inline_scheduler",
     srcs = ["inline_scheduler.cc"],
     hdrs = ["inline_scheduler.h"],
