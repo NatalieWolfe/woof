@@ -142,3 +142,28 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "yield",
+    hdrs = ["yield.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":event_engine_scheduler",
+        ":future",
+        ":scheduler",
+    ],
+)
+
+cc_test(
+    name = "yield_test",
+    size = "small",
+    srcs = ["yield_test.cc"],
+    deps = [
+        ":future",
+        ":inline_scheduler",
+        ":sync_wait",
+        ":when_all",
+        ":yield",
+        "@googletest//:gtest_main",
+    ],
+)
