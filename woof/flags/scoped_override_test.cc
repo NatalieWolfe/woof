@@ -1,4 +1,4 @@
-#include "woof/flags/flags.h"
+#include "woof/flags/scoped_override.h"
 
 #include <chrono>
 #include <cstdint>
@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include "woof/flags/flags.h"
+#include "woof/flags/parser.h"
 #include "gtest/gtest.h"
 
 namespace woof {

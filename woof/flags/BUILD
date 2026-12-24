@@ -38,6 +38,7 @@ cc_library(
     name = "parser",
     srcs = ["parser.cc"],
     hdrs = ["parser.h"],
+    visibility = ["//visibility:public"],
     deps = [
         ":flag_registry",
     ],
@@ -69,8 +70,10 @@ cc_test(
 
 cc_library(
     name = "scoped_override",
+    testonly = True,
     srcs = ["scoped_override.cc"],
     hdrs = ["scoped_override.h"],
+    visibility = ["//visibility:public"],
     deps = [
         ":fixed_string",
         ":flag_registry",
@@ -83,6 +86,8 @@ cc_test(
     srcs = ["scoped_override_test.cc"],
     deps = [
         ":flags",
+        ":parser",
+        ":scoped_override",
         "@googletest//:gtest_main",
     ],
 )
@@ -92,9 +97,6 @@ cc_library(
     hdrs = ["flags.h"],
     visibility = ["//visibility:public"],
     deps = [
-        ":fixed_string",
         ":flag_registry",
-        ":parser",
-        ":scoped_override",
     ],
 )

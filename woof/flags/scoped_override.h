@@ -41,23 +41,23 @@ public:
    */
   scoped_flag_override(std::string_view name, std::string_view value);
 
-  scoped_flag_override(const scoped_flag_override&) = delete;
-  scoped_flag_override& operator=(const scoped_flag_override&) = delete;
-
   /**
    * @brief Transfers ownership of the flag restoration responsibility.
    */
   scoped_flag_override(scoped_flag_override&& other) noexcept;
 
   /**
-   * @brief Restores any currently held override and takes ownership of other.
-   */
-  scoped_flag_override& operator=(scoped_flag_override&& other) noexcept;
-
-  /**
    * @brief Restores the flag's prior value and source without throwing.
    */
   ~scoped_flag_override() noexcept;
+
+  scoped_flag_override(const scoped_flag_override&) = delete;
+  scoped_flag_override& operator=(const scoped_flag_override&) = delete;
+
+  /**
+   * @brief Restores any currently held override and takes ownership of other.
+   */
+  scoped_flag_override& operator=(scoped_flag_override&& other) noexcept;
 
 private:
   flags_internal::override_snapshot _snapshot;

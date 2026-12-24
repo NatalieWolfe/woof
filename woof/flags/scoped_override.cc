@@ -17,6 +17,10 @@ scoped_flag_override::scoped_flag_override(
   other._snapshot.name.clear();
 }
 
+scoped_flag_override::~scoped_flag_override() noexcept {
+  flags_internal::restore_flag_override(std::move(_snapshot));
+}
+
 scoped_flag_override&
 scoped_flag_override::operator=(scoped_flag_override&& other) noexcept {
   if (this != &other) {
@@ -25,10 +29,6 @@ scoped_flag_override::operator=(scoped_flag_override&& other) noexcept {
     other._snapshot.name.clear();
   }
   return *this;
-}
-
-scoped_flag_override::~scoped_flag_override() noexcept {
-  flags_internal::restore_flag_override(std::move(_snapshot));
 }
 
 } // namespace woof
