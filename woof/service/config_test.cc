@@ -72,8 +72,9 @@ parse_flags_result
 run_parse(std::vector<std::string>& storage, std::ostream& help_out) {
   std::vector<char*> argv;
   argv.reserve(storage.size());
-  for (std::string& item : storage) { argv.push_back(item.data()); }
-  return try_parse_flags(static_cast<int>(argv.size()), argv.data(), help_out);
+  for (std::string& item : storage) argv.push_back(item.data());
+  int argc = static_cast<int>(argv.size());
+  return try_parse_flags(argc, argv.data(), help_out);
 }
 
 class ConfigTest : public ::testing::Test {};
