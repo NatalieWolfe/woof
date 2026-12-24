@@ -23,7 +23,7 @@ public:
   template <
       typename T,
       fixed_string Name,
-      flags_internal::flag_default<T> Default,
+      flag_default<T> Default,
       fixed_string Help>
   scoped_flag_override(
       const flag_registry<T, Name, Default, Help>& flag, T value)
@@ -55,7 +55,7 @@ public:
   scoped_flag_override& operator=(scoped_flag_override&& other) noexcept;
 
   /**
-   * @brief Restores the flag's prior value and tier without throwing.
+   * @brief Restores the flag's prior value and source without throwing.
    */
   ~scoped_flag_override() noexcept;
 
