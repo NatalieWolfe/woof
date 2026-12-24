@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <source_location>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -48,9 +49,10 @@ flag_registry<std::chrono::hours, "parser_h", 1h, "Hours flag."> parser_h_flag;
 class scoped_config_source {
 public:
   explicit scoped_config_source(
-      std::unordered_map<std::string, std::string> values)
+      std::unordered_map<std::string, std::string> values,
+      std::source_location location = std::source_location::current())
       : _id(flags_internal::register_config_source(
-            [values = std::move(values)]() { return values; })) {}
+            [values = std::move(values)]() { return values; }, location)) {}
 
   ~scoped_config_source() { flags_internal::unregister_config_source(_id); }
 
@@ -138,6 +140,16 @@ TEST(ParserTest, RejectsInvalidInputs) {
     std::ostringstream help_out;
     EXPECT_THROW(run_parse(args, help_out), std::invalid_argument);
   }
+  {
+    std::vector<std::string> args = {"prog", "--parser_str", "--parser_bool"};
+    std::ostringstream help_out;
+    EXPECT_THROW(run_parse(args, help_out), std::invalid_argument);
+  }
+  {
+    std::vector<std::string> args = {"prog", "--parser_str", "-h"};
+    std::ostringstream help_out;
+    EXPECT_THROW(run_parse(args, help_out), std::invalid_argument);
+  }
 }
 
 TEST(ParserTest, BoolFlagDoesNotConsumePositionalArg) {
@@ -159,6 +171,20 @@ TEST(ParserTest, BoolFlagDoesNotConsumePositionalArg) {
     EXPECT_FALSE(parser_bool_flag());
     ASSERT_EQ(result.remaining_args.size(), 2U);
     EXPECT_STREQ(result.remaining_args[1], "positional_two");
+  }
+  {
+    std::vector<std::string> args = {
+        "prog", "--parser_bool", "--no-parser_bool"};
+    std::ostringstream help_out;
+    (void)run_parse(args, help_out);
+    EXPECT_FALSE(parser_bool_flag());
+  }
+  {
+    std::vector<std::string> args = {
+        "prog", "--parser_bool", "--no_parser_bool"};
+    std::ostringstream help_out;
+    (void)run_parse(args, help_out);
+    EXPECT_FALSE(parser_bool_flag());
   }
 }
 
@@ -247,7 +273,14 @@ TEST(ParserTest, ApplyConfigFlagsRespectsCliTierAndDetectsConflicts) {
   }
 
   scoped_config_source unknown_source({{"nonexistent_flag", "1"}});
-  EXPECT_THROW(apply_config_flags(), std::invalid_argument);
+  try {
+    apply_config_flags();
+    FAIL() << "Expected std::invalid_argument for unknown config flag.";
+  } catch (const std::invalid_argument& error) {
+    EXPECT_NE(
+        std::string_view(error.what()).find("parser_test.cc"),
+        std::string_view::npos);
+  }
 }
 
 } // namespace

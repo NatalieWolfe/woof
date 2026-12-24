@@ -4,6 +4,7 @@
 #include <functional>
 #include <iostream>
 #include <ostream>
+#include <source_location>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -16,7 +17,9 @@ using config_source_fn =
     std::move_only_function<std::unordered_map<std::string, std::string>()>;
 
 // Registers a configuration flag source for config-tier resolution.
-std::uint64_t register_config_source(config_source_fn source);
+std::uint64_t register_config_source(
+    config_source_fn source,
+    std::source_location location = std::source_location::current());
 
 // Unregisters a previously registered configuration flag source.
 void unregister_config_source(std::uint64_t source_id) noexcept;

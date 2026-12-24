@@ -2,9 +2,11 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <format>
 #include <mutex>
 #include <ostream>
 #include <set>
+#include <source_location>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -22,6 +24,7 @@ namespace {
 struct config_entry {
   std::uint64_t id = 0;
   config_source_fn source;
+  std::source_location registered_at = std::source_location::current();
 };
 
 struct config_state {
@@ -38,41 +41,49 @@ std::pair<std::unique_lock<std::mutex>, config_state&> get_config_state() {
 
 } // namespace
 
-std::uint64_t register_config_source(config_source_fn source) {
+std::uint64_t
+register_config_source(config_source_fn source, std::source_location location) {
   if (!source) {
     throw std::invalid_argument("Config source callback must not be empty.");
   }
   auto [lock, state] = get_config_state();
   const std::uint64_t id = state.next_id++;
-  state.entries.push_back(config_entry{.id = id, .source = std::move(source)});
+  state.entries.push_back({
+      .id = id,
+      .source = std::move(source),
+      .registered_at = location,
+  });
   return id;
 }
 
 void unregister_config_source(std::uint64_t source_id) noexcept {
   auto [lock, state] = get_config_state();
-  for (auto iterator = state.entries.begin(); iterator != state.entries.end();
-       ++iterator) {
-    if (iterator->id == source_id) {
-      state.entries.erase(iterator);
-      return;
-    }
-  }
+  std::erase_if(state.entries, [source_id](const config_entry& entry) {
+    return entry.id == source_id;
+  });
 }
 
 } // namespace flags_internal
 
 namespace {
 
+struct collected_config {
+  std::unordered_map<std::string, std::string> values;
+  std::source_location registered_at = std::source_location::current();
+};
+
 // Collects all key-value overrides across registered config sources.
-std::vector<std::unordered_map<std::string, std::string>>
-collect_config_maps() {
+std::vector<collected_config> collect_config_maps() {
   auto [lock, state] = flags_internal::get_config_state();
-  std::vector<std::unordered_map<std::string, std::string>> maps;
-  maps.reserve(state.entries.size());
+  std::vector<collected_config> configs;
+  configs.reserve(state.entries.size());
   for (flags_internal::config_entry& entry : state.entries) {
-    maps.push_back(entry.source());
+    configs.push_back({
+        .values = entry.source(),
+        .registered_at = entry.registered_at,
+    });
   }
-  return maps;
+  return configs;
 }
 
 // Throws std::runtime_error describing any unresolved config conflicts.
@@ -91,15 +102,19 @@ void throw_on_conflicts(const std::set<std::string>& conflicts) {
 
 // Applies config maps; records conflicting flag names into conflicts.
 void apply_config_maps(
-    const std::vector<std::unordered_map<std::string, std::string>>& maps,
+    const std::vector<collected_config>& configs,
     bool overwrite_existing_config,
     std::set<std::string>& conflicts) {
   std::unordered_map<std::string, std::string> seen_values;
-  for (const auto& flag_map : maps) {
-    for (const auto& [flag_name, raw_value] : flag_map) {
+  for (const collected_config& config : configs) {
+    for (const auto& [flag_name, raw_value] : config.values) {
       if (!flags_internal::has_flag(flag_name)) {
         throw std::invalid_argument(
-            "Unknown flag in woof::config: " + flag_name);
+            std::format(
+                "Unknown flag '{}' in woof::config registered at {}:{}.",
+                flag_name,
+                config.registered_at.file_name(),
+                config.registered_at.line()));
       }
       auto [iterator, inserted] = seen_values.emplace(flag_name, raw_value);
       if (!inserted && iterator->second != raw_value) {
@@ -152,6 +167,7 @@ void parse_cli_tokens(
       continue;
     }
 
+    // Parse flags with `=` values.
     const std::string_view body = token.substr(2);
     const std::size_t equals_position = body.find('=');
     if (equals_position != std::string_view::npos) {
@@ -168,6 +184,7 @@ void parse_cli_tokens(
     }
 
     if (flags_internal::has_flag(body)) {
+      // Boolean flags don't need a value specified.
       if (flags_internal::is_bool_flag(body)) {
         flags_internal::set_flag_from_string(
             body, "true", flags_internal::flag_value_source::CLI);
@@ -177,7 +194,18 @@ void parse_cli_tokens(
           throw std::invalid_argument(
               "Missing value for flag --" + std::string(body));
         }
-        const std::string_view next_value(argv[++index]);
+        // If the next arg is not a flag, use it as the value.
+        const std::string_view next_value(argv[index + 1]);
+        if (next_value.starts_with("--") || next_value == "-h") {
+          throw std::invalid_argument(
+              std::format(
+                  "Missing value for flag --{} (next argument '{}' looks like "
+                  "a flag; use --{}=... to pass a flag-like value).",
+                  body,
+                  next_value,
+                  body));
+        }
+        ++index;
         flags_internal::set_flag_from_string(
             body, next_value, flags_internal::flag_value_source::CLI);
         conflicts.erase(std::string(body));
@@ -185,15 +213,29 @@ void parse_cli_tokens(
       continue;
     }
 
+    // Boolean flags may be negated by prefixing "no", "no-", or "no_".
     if (body.starts_with("no") && body.size() > 2) {
-      const std::string_view positive_name = body.substr(2);
-      if (flags_internal::has_flag(positive_name) &&
-          flags_internal::is_bool_flag(positive_name)) {
-        flags_internal::set_flag_from_string(
-            positive_name, "false", flags_internal::flag_value_source::CLI);
-        conflicts.erase(std::string(positive_name));
-        continue;
+      static constexpr std::string_view NEGATION_PREFIXES[] = {
+          "no-",
+          "no_",
+          "no",
+      };
+      bool matched_negation = false;
+      for (std::string_view prefix : NEGATION_PREFIXES) {
+        if (!body.starts_with(prefix) || body.size() <= prefix.size()) {
+          continue;
+        }
+        const std::string_view positive_name = body.substr(prefix.size());
+        if (flags_internal::has_flag(positive_name) &&
+            flags_internal::is_bool_flag(positive_name)) {
+          flags_internal::set_flag_from_string(
+              positive_name, "false", flags_internal::flag_value_source::CLI);
+          conflicts.erase(std::string(positive_name));
+          matched_negation = true;
+          break;
+        }
       }
+      if (matched_negation) continue;
     }
 
     result.remaining_args.push_back(argv[index]);
@@ -221,10 +263,9 @@ std::string format_flags_help() {
 }
 
 void apply_config_flags() {
-  const std::vector<std::unordered_map<std::string, std::string>> maps =
-      collect_config_maps();
+  const std::vector<collected_config> configs = collect_config_maps();
   std::set<std::string> conflicts;
-  apply_config_maps(maps, false, conflicts);
+  apply_config_maps(configs, false, conflicts);
 
   if (!conflicts.empty()) {
     const std::vector<flags_internal::flag_info> descriptors =
@@ -243,10 +284,9 @@ parse_flags_result
 try_parse_flags(int argc, char* argv[], std::ostream& help_out) {
   flags_internal::reset_all_flags();
 
-  const std::vector<std::unordered_map<std::string, std::string>> maps =
-      collect_config_maps();
+  const std::vector<collected_config> configs = collect_config_maps();
   std::set<std::string> conflicts;
-  apply_config_maps(maps, true, conflicts);
+  apply_config_maps(configs, true, conflicts);
 
   parse_flags_result result;
   parse_cli_tokens(argc, argv, help_out, conflicts, result);
