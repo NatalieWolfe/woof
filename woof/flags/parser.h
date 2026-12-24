@@ -27,6 +27,13 @@ void unregister_config_source(std::uint64_t source_id) noexcept;
 } // namespace flags_internal
 
 /**
+ * @brief Options controlling woof::parse_flags behavior.
+ */
+struct parse_flags_options {
+  bool exit_on_help = true;
+};
+
+/**
  * @brief Result returned by woof::try_parse_flags.
  */
 struct parse_flags_result {
@@ -52,28 +59,48 @@ struct parse_flags_result {
 void apply_config_flags();
 
 /**
- * @brief Resolves flags across default, config, and CLI tiers without exiting.
+ * @brief Resolves woof flags across default, config, and CLI sources without
+ *        exiting, compacting argc and argv in place to the unused arguments.
  *
- * @param argc     Argument count from main.
- * @param argv     Argument vector from main.
- * @param help_out Output stream receiving help text on --help or -h.
+ * Recognized woof flags are consumed and removed from argv. Unrecognized flags,
+ * positional arguments, "--", and "--help"/"-h" are preserved in
+ * argv[0..argc-1] so callers can pass the remaining arguments to another flag
+ * parser (such as absl::ParseCommandLine).
+ *
+ * @param argc
+ *   Argument count from main; updated in place to the remaining argument count.
+ * @param argv
+ *   Argument vector from main; compacted in place with unused arguments.
+ * @param help_out
+ *   Output stream receiving woof flag help text on --help or -h.
  *
  * @throws std::invalid_argument On unknown config flag or invalid flag value.
  * @throws std::runtime_error    On unresolved config flag conflicts.
  *
- * @return Remaining positional arguments and whether help was requested.
+ * @return Remaining arguments and whether help was requested.
  */
 parse_flags_result
-try_parse_flags(int argc, char* argv[], std::ostream& help_out = std::cout);
+try_parse_flags(int& argc, char* argv[], std::ostream& help_out = std::cout);
 
 /**
- * @brief Resolves flags and exits with status 0 if --help or -h was passed.
+ * @brief Resolves woof flags, compacting argc and argv in place to the unused
+ *        arguments, and optionally exits with status 0 on --help or -h.
  *
- * @param argc Argument count from main.
- * @param argv Argument vector from main.
+ * Set options.exit_on_help = false when chaining another flag parser (such as
+ * absl::ParseCommandLine) after woof::parse_flags so the downstream parser also
+ * receives --help/-h.
  *
- * @return Remaining positional arguments after flag parsing.
+ * @param argc
+ *   Argument count from main; updated in place to the remaining argument count.
+ * @param argv
+ *   Argument vector from main; compacted in place with unused arguments.
+ * @param options
+ *   Options controlling whether --help or -h exits immediately.
+ *
+ * @return Remaining arguments after woof flag parsing (matching
+ *         argv[0..argc-1]).
  */
-std::vector<char*> parse_flags(int argc, char* argv[]);
+std::vector<char*>
+parse_flags(int& argc, char* argv[], const parse_flags_options& options = {});
 
 } // namespace woof

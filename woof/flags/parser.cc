@@ -1,5 +1,6 @@
 #include "woof/flags/parser.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <format>
@@ -116,8 +117,8 @@ void apply_config_maps(
                 config.registered_at.file_name(),
                 config.registered_at.line()));
       }
-      auto [iterator, inserted] = seen_values.emplace(flag_name, raw_value);
-      if (!inserted && iterator->second != raw_value) {
+      auto [itr, inserted] = seen_values.emplace(flag_name, raw_value);
+      if (!inserted && itr->second != raw_value) {
         conflicts.insert(flag_name);
       }
       if (overwrite_existing_config) {
@@ -131,8 +132,9 @@ void apply_config_maps(
   }
 }
 
-// Parses CLI tokens, updating flags at CLI source and clearing resolved
-// conflicts.
+// Parses CLI tokens, updating flags at CLI source, clearing resolved conflicts,
+// and collecting unused arguments (preserving "--", "--help", and "-h") into
+// result.remaining_args.
 void parse_cli_tokens(
     int argc,
     char* argv[],
@@ -152,6 +154,7 @@ void parse_cli_tokens(
     }
     if (token == "--") {
       stop_parsing = true;
+      result.remaining_args.push_back(argv[index]);
       continue;
     }
     if (token == "--help" || token == "-h") {
@@ -160,6 +163,7 @@ void parse_cli_tokens(
         help_out << format_flags_help();
         help_written = true;
       }
+      result.remaining_args.push_back(argv[index]);
       continue;
     }
     if (!token.starts_with("--") || token.size() <= 2) {
@@ -281,7 +285,7 @@ void apply_config_flags() {
 }
 
 parse_flags_result
-try_parse_flags(int argc, char* argv[], std::ostream& help_out) {
+try_parse_flags(int& argc, char* argv[], std::ostream& help_out) {
   flags_internal::reset_all_flags();
 
   const std::vector<collected_config> configs = collect_config_maps();
@@ -291,12 +295,23 @@ try_parse_flags(int argc, char* argv[], std::ostream& help_out) {
   parse_flags_result result;
   parse_cli_tokens(argc, argv, help_out, conflicts, result);
   if (!result.help_requested) throw_on_conflicts(conflicts);
+
+  if (argc > 0 && argv != nullptr) {
+    const int original_argc = argc;
+    const int new_argc = static_cast<int>(result.remaining_args.size());
+    for (int index = 0; index < new_argc; ++index) {
+      argv[index] = result.remaining_args[static_cast<std::size_t>(index)];
+    }
+    if (new_argc < original_argc) argv[new_argc] = nullptr;
+    argc = new_argc;
+  }
   return result;
 }
 
-std::vector<char*> parse_flags(int argc, char* argv[]) {
+std::vector<char*>
+parse_flags(int& argc, char* argv[], const parse_flags_options& options) {
   parse_flags_result result = try_parse_flags(argc, argv, std::cout);
-  if (result.help_requested) std::exit(0);
+  if (result.help_requested && options.exit_on_help) std::exit(0);
   return result.remaining_args;
 }
 

@@ -53,3 +53,16 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "absl_interop_test",
+    size = "small",
+    srcs = ["absl_interop_test.cc"],
+    deps = [
+        ":flag_registry",
+        ":parser",
+        "@abseil-cpp//absl/flags:flag",
+        "@abseil-cpp//absl/flags:parse",
+        "@googletest//:gtest_main",
+    ],
+)

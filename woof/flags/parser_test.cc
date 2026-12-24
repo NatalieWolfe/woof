@@ -64,8 +64,9 @@ parse_flags_result
 run_parse(std::vector<std::string>& storage, std::ostream& help_out) {
   std::vector<char*> argv;
   argv.reserve(storage.size());
-  for (std::string& item : storage) { argv.push_back(item.data()); }
-  return try_parse_flags(static_cast<int>(argv.size()), argv.data(), help_out);
+  for (std::string& item : storage) argv.push_back(item.data());
+  int argc = static_cast<int>(argv.size());
+  return try_parse_flags(argc, argv.data(), help_out);
 }
 
 TEST(ParserTest, ParsesAllSupportedTypesAndDurationSuffixes) {
@@ -195,9 +196,10 @@ TEST(ParserTest, DoubleDashStopsFlagParsing) {
   const parse_flags_result result = run_parse(args, help_out);
 
   EXPECT_EQ(parser_int_flag(), 55);
-  ASSERT_EQ(result.remaining_args.size(), 3U);
-  EXPECT_STREQ(result.remaining_args[1], "--parser_int=99");
-  EXPECT_STREQ(result.remaining_args[2], "extra");
+  ASSERT_EQ(result.remaining_args.size(), 4U);
+  EXPECT_STREQ(result.remaining_args[1], "--");
+  EXPECT_STREQ(result.remaining_args[2], "--parser_int=99");
+  EXPECT_STREQ(result.remaining_args[3], "extra");
 }
 
 TEST(ParserTest, HelpOutputsWithoutExiting) {
@@ -209,8 +211,9 @@ TEST(ParserTest, HelpOutputsWithoutExiting) {
     EXPECT_TRUE(result.help_requested);
     EXPECT_NE(help_out.str().find("--parser_str"), std::string::npos);
     EXPECT_NE(help_out.str().find("--parser_uint16"), std::string::npos);
-    ASSERT_EQ(result.remaining_args.size(), 2U);
-    EXPECT_STREQ(result.remaining_args[1], "pos");
+    ASSERT_EQ(result.remaining_args.size(), 3U);
+    EXPECT_STREQ(result.remaining_args[1], "--help");
+    EXPECT_STREQ(result.remaining_args[2], "pos");
   }
   {
     std::vector<std::string> args = {"prog", "-h"};
@@ -219,7 +222,8 @@ TEST(ParserTest, HelpOutputsWithoutExiting) {
 
     EXPECT_TRUE(result.help_requested);
     EXPECT_NE(help_out.str().find("--parser_str"), std::string::npos);
-    ASSERT_EQ(result.remaining_args.size(), 1U);
+    ASSERT_EQ(result.remaining_args.size(), 2U);
+    EXPECT_STREQ(result.remaining_args[1], "-h");
   }
 }
 
