@@ -3,6 +3,7 @@
 #include <concepts>
 #include <cstdint>
 #include <memory>
+#include <source_location>
 #include <string>
 #include <unordered_map>
 
@@ -29,8 +30,9 @@ public:
 namespace service_internal {
 
 // Registers a config instance with woof::flags Tier 2 config sources.
-[[nodiscard]] std::uint64_t
-register_config_instance(std::shared_ptr<config> instance);
+[[nodiscard]] std::uint64_t register_config_instance(
+    std::shared_ptr<config> instance,
+    std::source_location location = std::source_location::current());
 
 // Unregisters a previously registered config instance.
 void unregister_config_instance(std::uint64_t source_id) noexcept;
@@ -50,11 +52,14 @@ class config_registry {
 public:
   /**
    * @brief Constructs T and registers it as a Tier 2 config flag source.
+   *
+   * @param location Source location where the config was registered.
    */
-  config_registry()
+  explicit config_registry(
+      std::source_location location = std::source_location::current())
       : _source_id(
-            service_internal::register_config_instance(std::make_shared<T>())) {
-  }
+            service_internal::register_config_instance(
+                std::make_shared<T>(), location)) {}
 
   /**
    * @brief Unregisters this config source.
