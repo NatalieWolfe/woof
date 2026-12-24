@@ -94,3 +94,27 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "when_all",
+    hdrs = ["when_all.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":event_engine_scheduler",
+        ":future",
+        ":scheduler",
+    ],
+)
+
+cc_test(
+    name = "when_all_test",
+    size = "small",
+    srcs = ["when_all_test.cc"],
+    deps = [
+        ":future",
+        ":inline_scheduler",
+        ":sync_wait",
+        ":when_all",
+        "@googletest//:gtest_main",
+    ],
+)
