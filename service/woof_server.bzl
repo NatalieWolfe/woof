@@ -64,6 +64,7 @@ def _woof_server_codegen_impl(ctx):
         "#include <iostream>",
         "",
         '#include "absl/base/log_severity.h"',
+        '#include "absl/flags/parse.h"',
         '#include "absl/log/globals.h"',
         '#include "absl/log/initialize.h"',
         '#include "woof/flags/flags.h"',
@@ -73,6 +74,7 @@ def _woof_server_codegen_impl(ctx):
         "  try {",
         "    absl::SetStderrThreshold(absl::LogSeverityAtLeast::kInfo);",
         "    woof::parse_flags(argc, argv);",
+        "    absl::ParseCommandLine(argc, argv);",
         "    absl::InitializeLog();",
         "    woof::server_options options;",
     ]
@@ -221,6 +223,7 @@ def woof_server(
             Label("//woof/flags"),
             Label("//woof/service:server"),
             Label("@abseil-cpp//absl/base:log_severity"),
+            Label("@abseil-cpp//absl/flags:parse"),
             Label("@abseil-cpp//absl/log:flags"),
             Label("@abseil-cpp//absl/log:globals"),
             Label("@abseil-cpp//absl/log:initialize"),
