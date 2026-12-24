@@ -70,3 +70,27 @@ cc_library(
     hdrs = ["scheduler.h"],
     visibility = ["//visibility:public"],
 )
+
+cc_library(
+    name = "sync_wait",
+    hdrs = ["sync_wait.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":event_engine_scheduler",
+        ":future",
+        ":scheduler",
+    ],
+)
+
+cc_test(
+    name = "sync_wait_test",
+    size = "small",
+    srcs = ["sync_wait_test.cc"],
+    deps = [
+        ":future",
+        ":inline_scheduler",
+        ":scheduler",
+        ":sync_wait",
+        "@googletest//:gtest_main",
+    ],
+)
