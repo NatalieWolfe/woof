@@ -22,11 +22,11 @@ int SchemaVersion;
 
 ## Variable Names
 Use full words for variable names. Avoid abbreviations and single-letter
-variable names except for well-established patterns (e.g. `itr`, `i`, `j`, `k`
-for loop iterators). Use a leading underscore `_` for all private class members,
-including private member variables, functions, structs, and classes. Do not use
-a leading `_` on function-local definitions or `_g_` prefixes on globals, and
-prefer omitting it in anonymous namespaces as well.
+variable names except for well-established patterns (e.g. `itr`, `i`, `j`, `k`,
+`lhs`, `rhs`, `str`). Use a leading underscore `_` for all private class
+members, including private member variables, functions, structs, and classes.
+Do not use a leading `_` on function-local definitions or `_g_` prefixes on
+globals, and prefer omitting it in anonymous namespaces as well.
 
 **Good:**
 ```cpp
@@ -158,6 +158,10 @@ For static registration APIs (such as flag, config, or descriptor registries),
 capture `std::source_location` (defaulted to `std::source_location::current()`)
 and include `file_name():line()` in diagnostic errors for duplicates or
 misconfigurations.
+
+Prefer designated initializers for aggregate structs, and omit the redundant
+struct type name when passing braced initialization directly to a function or
+container method (e.g. `entries.push_back({.id = id, .name = name});`).
 
 ## Reuse Existing Utilities
 Prefer existing repository utilities (such as `//woof/errors:status`,
