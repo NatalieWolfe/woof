@@ -99,16 +99,17 @@ private:
 
   struct _timer_compare {
     bool operator()(const _timer_entry& lhs, const _timer_entry& rhs) const {
-      if (lhs.deadline != rhs.deadline) { return lhs.deadline > rhs.deadline; }
+      if (lhs.deadline != rhs.deadline) return lhs.deadline > rhs.deadline;
       return lhs.sequence > rhs.sequence;
     }
   };
 
-  // Drains queued tasks iteratively while _mutex is held on entry and exit.
-  void _drain_tasks_locked(std::unique_lock<std::mutex>& lock);
+  // Drains queued tasks iteratively. Caller must hold _mutex via lock.
+  void _drain_tasks_unsafe(std::unique_lock<std::mutex>& lock);
 
   // Advances virtual time up to target_time, firing due timers and tasks.
-  void _advance_to_locked(
+  // Caller must hold _mutex via lock.
+  void _advance_to_unsafe(
       std::unique_lock<std::mutex>& lock, std::chrono::nanoseconds target_time);
 
   mutable std::mutex _mutex;

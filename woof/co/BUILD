@@ -1,12 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 cc_library(
-    name = "scheduler",
-    hdrs = ["scheduler.h"],
-    visibility = ["//visibility:public"],
-)
-
-cc_library(
     name = "inline_scheduler",
     srcs = ["inline_scheduler.cc"],
     hdrs = ["inline_scheduler.h"],
@@ -24,4 +18,10 @@ cc_test(
         ":inline_scheduler",
         "@googletest//:gtest_main",
     ],
+)
+
+cc_library(
+    name = "scheduler",
+    hdrs = ["scheduler.h"],
+    visibility = ["//visibility:public"],
 )
