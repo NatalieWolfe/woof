@@ -25,6 +25,27 @@ cc_test(
 )
 
 cc_library(
+    name = "future",
+    hdrs = ["future.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":event_engine_scheduler",
+        ":scheduler",
+    ],
+)
+
+cc_test(
+    name = "future_test",
+    size = "small",
+    srcs = ["future_test.cc"],
+    deps = [
+        ":future",
+        ":inline_scheduler",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "inline_scheduler",
     srcs = ["inline_scheduler.cc"],
     hdrs = ["inline_scheduler.h"],
