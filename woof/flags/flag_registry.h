@@ -4,29 +4,29 @@
 #include <any>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <limits>
 #include <ratio>
+#include <source_location>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "woof/flags/fixed_string.h"
 
 namespace woof {
-
 namespace flags_internal {
 
-/**
- * @brief Precedence tier of a flag's active value.
- */
-enum class flag_tier {
+// Precedence source of a flag's active value.
+enum class flag_value_source {
   DEFAULT = 0,
   CONFIG = 1,
   CLI = 2,
@@ -34,33 +34,523 @@ enum class flag_tier {
 };
 
 template <typename T>
-struct _is_chrono_duration : std::false_type {};
+struct is_chrono_duration : std::false_type {};
 
 template <typename Rep, typename Period>
-struct _is_chrono_duration<std::chrono::duration<Rep, Period>> :
+struct is_chrono_duration<std::chrono::duration<Rep, Period>> :
     std::true_type {};
 
+// Type trait identifying std::chrono::duration specializations.
+template <typename T>
+inline constexpr bool is_chrono_duration_v = is_chrono_duration<T>::value;
+
+// Parsed numeric value and unit ratio for a single duration component.
+struct parsed_duration_component {
+  std::variant<std::int64_t, double> value{std::int64_t{0}};
+  std::int64_t unit_numerator = 1;
+  std::int64_t unit_denominator = 1;
+};
+
+// Snapshot of a flag's prior value and source for RAII restoration.
+struct override_snapshot {
+  std::string name;
+  std::any previous_value;
+  flag_value_source previous_source = flag_value_source::DEFAULT;
+};
+
+// Read-only summary of a registered flag descriptor.
+struct flag_info {
+  std::string name;
+  std::string type_name;
+  std::string help;
+  std::string default_value;
+  std::string current_value;
+  std::source_location defined_at = std::source_location::current();
+  bool is_bool = false;
+  flag_value_source source = flag_value_source::DEFAULT;
+};
+
+// Internal descriptor stored in the global flag registry table.
+struct flag_descriptor {
+  std::uint64_t registration_id = 0;
+  std::string name;
+  std::string type_name;
+  std::string help;
+  std::string default_value;
+  std::source_location defined_at = std::source_location::current();
+  bool is_bool = false;
+  flag_value_source source = flag_value_source::DEFAULT;
+  std::any storage;
+  std::any (*snapshot)(const std::any& storage) = nullptr;
+  void (*restore)(std::any& storage, std::any&& value) noexcept = nullptr;
+  void (*parse_and_set)(std::any& storage, std::string_view raw) = nullptr;
+  void (*set_typed)(std::any& storage, std::any&& value) = nullptr;
+  void (*reset)(std::any& storage) = nullptr;
+  std::string (*format)(const std::any& storage) = nullptr;
+};
+
+// Parses a case-insensitive boolean flag literal.
+[[nodiscard]] bool parse_bool(std::string_view raw);
+
+// Parses a finite floating-point flag literal.
+[[nodiscard]] double parse_double(std::string_view raw);
+
+// Parses one or more chained duration components (for example, "4h3m2s").
+[[nodiscard]] std::vector<parsed_duration_component>
+parse_duration_parts(std::string_view raw);
+
+// Formats a duration with its canonical unit suffix.
+[[nodiscard]] std::string format_duration_parts(
+    std::int64_t count, std::int64_t numerator, std::int64_t denominator);
+
+// Adds two durations, throwing std::invalid_argument on overflow.
+template <typename Duration>
+[[nodiscard]] Duration checked_add_duration(Duration left, Duration right) {
+  using rep = typename Duration::rep;
+  if constexpr (std::is_floating_point_v<rep>) {
+    const rep sum = left.count() + right.count();
+    if (!std::isfinite(sum)) {
+      throw std::invalid_argument("Duration flag value out of range.");
+    }
+    return Duration(sum);
+  } else {
+    const rep left_count = left.count();
+    const rep right_count = right.count();
+    if ((right_count > 0 &&
+         left_count > std::numeric_limits<rep>::max() - right_count) ||
+        (right_count < 0 &&
+         left_count < std::numeric_limits<rep>::min() - right_count)) {
+      throw std::invalid_argument("Duration flag value out of range.");
+    }
+    return Duration(left_count + right_count);
+  }
+}
+
+// Accumulates a parsed duration component into whole and fractional totals.
+template <typename Duration, typename UnitRatio>
+void accumulate_duration_component(
+    const parsed_duration_component& component,
+    Duration& whole_total,
+    std::chrono::duration<double, typename Duration::period>&
+        fractional_total) {
+  using target_period = typename Duration::period;
+  using target_double = std::chrono::duration<double, target_period>;
+
+  if (const double* double_value = std::get_if<double>(&component.value)) {
+    const std::chrono::duration<double, UnitRatio> source(*double_value);
+    const target_double converted =
+        std::chrono::duration_cast<target_double>(source);
+    if (!std::isfinite(converted.count())) {
+      throw std::invalid_argument("Duration flag value out of range.");
+    }
+    fractional_total += converted;
+    return;
+  }
+
+  const std::int64_t integer_value = std::get<std::int64_t>(component.value);
+  using source_duration = std::chrono::duration<std::int64_t, UnitRatio>;
+  const source_duration source(integer_value);
+
+  const target_double source_as_double =
+      std::chrono::duration_cast<target_double>(source);
+  const double min_double = static_cast<double>(Duration::min().count());
+  const double max_double = static_cast<double>(Duration::max().count());
+  if (!std::isfinite(source_as_double.count()) ||
+      source_as_double.count() < min_double ||
+      source_as_double.count() > max_double) {
+    throw std::invalid_argument("Duration flag value out of range.");
+  }
+
+  using ratio_type = std::ratio_divide<UnitRatio, target_period>;
+  if constexpr (ratio_type::num >= ratio_type::den) {
+    const auto min_in_source =
+        std::chrono::duration_cast<source_duration>(Duration::min());
+    const auto max_in_source =
+        std::chrono::duration_cast<source_duration>(Duration::max());
+    if (source < min_in_source || source > max_in_source) {
+      throw std::invalid_argument("Duration flag value out of range.");
+    }
+  }
+
+  const Duration whole_ticks = std::chrono::duration_cast<Duration>(source);
+  whole_total = checked_add_duration(whole_total, whole_ticks);
+
+  if constexpr (ratio_type::den != 1) {
+    const source_duration remainder =
+        source - std::chrono::duration_cast<source_duration>(whole_ticks);
+    if (remainder.count() != 0) {
+      fractional_total += std::chrono::duration_cast<target_double>(remainder);
+    }
+  }
+}
+
+// Dispatches a single duration component by its parsed unit ratio.
+template <typename Duration>
+void accumulate_duration_by_ratio(
+    const parsed_duration_component& component,
+    Duration& whole_total,
+    std::chrono::duration<double, typename Duration::period>&
+        fractional_total) {
+  if (component.unit_numerator == 1 &&
+      component.unit_denominator == 1000000000LL) {
+    accumulate_duration_component<Duration, std::nano>(
+        component, whole_total, fractional_total);
+    return;
+  }
+  if (component.unit_numerator == 1 &&
+      component.unit_denominator == 1000000LL) {
+    accumulate_duration_component<Duration, std::micro>(
+        component, whole_total, fractional_total);
+    return;
+  }
+  if (component.unit_numerator == 1 && component.unit_denominator == 1000LL) {
+    accumulate_duration_component<Duration, std::milli>(
+        component, whole_total, fractional_total);
+    return;
+  }
+  if (component.unit_numerator == 1 && component.unit_denominator == 1) {
+    accumulate_duration_component<Duration, std::ratio<1>>(
+        component, whole_total, fractional_total);
+    return;
+  }
+  if (component.unit_numerator == 60 && component.unit_denominator == 1) {
+    accumulate_duration_component<Duration, std::ratio<60>>(
+        component, whole_total, fractional_total);
+    return;
+  }
+  if (component.unit_numerator == 3600 && component.unit_denominator == 1) {
+    accumulate_duration_component<Duration, std::ratio<3600>>(
+        component, whole_total, fractional_total);
+    return;
+  }
+  throw std::invalid_argument("Unsupported duration unit.");
+}
+
+// Registers a flag descriptor in the global synchronized table.
+[[nodiscard]] std::uint64_t register_flag(flag_descriptor descriptor);
+
+// Unregisters a flag descriptor if its registration ID matches.
+void unregister_flag(
+    std::string_view name, std::uint64_t registration_id) noexcept;
+
+// Returns sorted snapshots of all registered flag descriptors.
+[[nodiscard]] std::vector<flag_info> list_flag_descriptors();
+
+// Returns true if a flag with the given name is registered.
+[[nodiscard]] bool has_flag(std::string_view name);
+
+// Returns true if the registered flag has boolean type.
+[[nodiscard]] bool is_bool_flag(std::string_view name);
+
+// Resets all registered flags to their compiled default values and sources.
+void reset_all_flags();
+
+// Sets a registered flag by parsing raw string at the given value source.
+void set_flag_from_string(
+    std::string_view name, std::string_view raw, flag_value_source source);
+
+// Sets a registered flag from raw string only if source has higher priority.
+void apply_flag_if_higher_priority_source(
+    std::string_view name, std::string_view raw, flag_value_source source);
+
+// Sets a typed override on a registered flag and returns its snapshot.
+[[nodiscard]] override_snapshot
+set_flag_override_typed(std::string_view name, std::any value);
+
+// Sets a string-parsed override on a flag and returns its snapshot.
+[[nodiscard]] override_snapshot
+set_flag_override_string(std::string_view name, std::string_view raw);
+
+// Restores a flag's value and source from a prior override snapshot.
+void restore_flag_override(override_snapshot&& snapshot) noexcept;
+
+} // namespace flags_internal
+
 /**
- * @brief Type trait identifying std::chrono::duration specializations.
+ * @brief Customization point for parsing, formatting, and naming flag types.
+ *
+ * Specialize this template in namespace woof to register custom flag types
+ * (for example, comma-separated values parsed into std::vector<T>).
+ * Specializations must provide:
+ *   - static std::string type_name();
+ *   - static T parse(std::string_view raw);
+ *   - static std::string format(const T& value);
+ *
+ * @tparam T Flag value type.
  */
 template <typename T>
-inline constexpr bool IS_CHRONO_DURATION_V = _is_chrono_duration<T>::value;
+struct flag_traits;
+
+/**
+ * @brief Built-in flag traits for std::string.
+ */
+template <>
+struct flag_traits<std::string> {
+  /**
+   * @brief Returns the canonical type name string.
+   */
+  [[nodiscard]] static std::string type_name() { return "string"; }
+
+  /**
+   * @brief Parses a raw flag token into a std::string.
+   */
+  [[nodiscard]] static std::string parse(std::string_view raw) {
+    return std::string(raw);
+  }
+
+  /**
+   * @brief Formats a std::string flag value.
+   */
+  [[nodiscard]] static std::string format(const std::string& value) {
+    return value;
+  }
+};
+
+/**
+ * @brief Built-in flag traits for bool.
+ */
+template <>
+struct flag_traits<bool> {
+  /**
+   * @brief Returns the canonical type name string.
+   */
+  [[nodiscard]] static std::string type_name() { return "bool"; }
+
+  /**
+   * @brief Parses a case-insensitive boolean literal.
+   */
+  [[nodiscard]] static bool parse(std::string_view raw) {
+    return flags_internal::parse_bool(raw);
+  }
+
+  /**
+   * @brief Formats a boolean flag value as "true" or "false".
+   */
+  [[nodiscard]] static std::string format(bool value) {
+    return value ? "true" : "false";
+  }
+};
+
+/**
+ * @brief Built-in flag traits for double.
+ */
+template <>
+struct flag_traits<double> {
+  /**
+   * @brief Returns the canonical type name string.
+   */
+  [[nodiscard]] static std::string type_name() { return "double"; }
+
+  /**
+   * @brief Parses a finite floating-point literal.
+   */
+  [[nodiscard]] static double parse(std::string_view raw) {
+    return flags_internal::parse_double(raw);
+  }
+
+  /**
+   * @brief Formats a double flag value.
+   */
+  [[nodiscard]] static std::string format(double value) {
+    return std::format("{}", value);
+  }
+};
+
+/**
+ * @brief Built-in flag traits for integral types other than bool.
+ *
+ * @tparam T Integral flag value type.
+ */
+template <std::integral T>
+  requires(!std::same_as<T, bool>)
+struct flag_traits<T> {
+  /**
+   * @brief Returns the canonical type name string for T.
+   */
+  [[nodiscard]] static std::string type_name() {
+    if constexpr (std::same_as<T, int>) {
+      return "int";
+    } else if constexpr (std::same_as<T, std::int64_t>) {
+      return "int64_t";
+    } else if constexpr (std::same_as<T, std::uint16_t>) {
+      return "uint16_t";
+    } else if constexpr (std::same_as<T, std::uint32_t>) {
+      return "uint32_t";
+    } else if constexpr (std::same_as<T, std::uint64_t>) {
+      return "uint64_t";
+    } else if constexpr (std::signed_integral<T>) {
+      return "int";
+    } else {
+      return "uint";
+    }
+  }
+
+  /**
+   * @brief Parses a base-10 integral literal into T.
+   *
+   * @throws std::invalid_argument If raw is empty or cannot be parsed as T.
+   */
+  [[nodiscard]] static T parse(std::string_view raw) {
+    if (raw.empty()) {
+      throw std::invalid_argument("Empty integral flag value.");
+    }
+    T parsed{};
+    const char* begin = raw.data();
+    const char* end = raw.data() + raw.size();
+    const std::from_chars_result result = std::from_chars(begin, end, parsed);
+    if (result.ec != std::errc{} || result.ptr != end) {
+      throw std::invalid_argument(
+          "Invalid integral flag value: " + std::string(raw));
+    }
+    return parsed;
+  }
+
+  /**
+   * @brief Formats an integral flag value.
+   */
+  [[nodiscard]] static std::string format(T value) {
+    return std::to_string(value);
+  }
+};
+
+/**
+ * @brief Built-in flag traits for std::chrono::duration specializations.
+ *
+ * Supports single and chained unit literals such as "250ms", "4h3m2s", and
+ * "-1m30s".
+ *
+ * @tparam Rep    Underlying tick count representation.
+ * @tparam Period Tick period ratio.
+ */
+template <typename Rep, typename Period>
+struct flag_traits<std::chrono::duration<Rep, Period>> {
+  using duration_type = std::chrono::duration<Rep, Period>;
+
+  /**
+   * @brief Returns the canonical type name string.
+   */
+  [[nodiscard]] static std::string type_name() { return "duration"; }
+
+  /**
+   * @brief Parses a single or chained duration literal into duration_type.
+   *
+   * @throws std::invalid_argument If raw is malformed or overflows Rep.
+   */
+  [[nodiscard]] static duration_type parse(std::string_view raw) {
+    const std::vector<flags_internal::parsed_duration_component> components =
+        flags_internal::parse_duration_parts(raw);
+    duration_type whole_total{0};
+    std::chrono::duration<double, Period> fractional_total{0.0};
+    for (const flags_internal::parsed_duration_component& component :
+         components) {
+      flags_internal::accumulate_duration_by_ratio(
+          component, whole_total, fractional_total);
+    }
+    if (fractional_total.count() != 0.0) {
+      const double min_double =
+          static_cast<double>(duration_type::min().count());
+      const double max_double =
+          static_cast<double>(duration_type::max().count());
+      if (!std::isfinite(fractional_total.count()) ||
+          fractional_total.count() < min_double ||
+          fractional_total.count() > max_double) {
+        throw std::invalid_argument("Duration flag value out of range.");
+      }
+      if constexpr (std::chrono::treat_as_floating_point_v<Rep>) {
+        whole_total = flags_internal::checked_add_duration(
+            whole_total,
+            std::chrono::duration_cast<duration_type>(fractional_total));
+      } else {
+        const duration_type rounded =
+            std::chrono::round<duration_type>(fractional_total);
+        whole_total =
+            flags_internal::checked_add_duration(whole_total, rounded);
+      }
+    }
+    return whole_total;
+  }
+
+  /**
+   * @brief Formats a duration flag value with its canonical unit suffix.
+   */
+  [[nodiscard]] static std::string format(duration_type value) {
+    return flags_internal::format_duration_parts(
+        static_cast<std::int64_t>(value.count()),
+        static_cast<std::int64_t>(Period::num),
+        static_cast<std::int64_t>(Period::den));
+  }
+};
 
 /**
  * @brief Concept constraining types supported by woof::flag_registry.
+ *
+ * Any type with a valid woof::flag_traits<T> specialization satisfies this
+ * concept.
  */
 template <typename T>
-concept is_supported_flag_type = std::same_as<T, std::string> ||
-    std::same_as<T, bool> || std::same_as<T, double> ||
-    (std::integral<T> && !std::same_as<T, bool>) || IS_CHRONO_DURATION_V<T>;
+concept is_supported_flag_type =
+    requires(std::string_view raw, const T& value) {
+      { flag_traits<T>::type_name() } -> std::convertible_to<std::string>;
+      { flag_traits<T>::parse(raw) } -> std::same_as<T>;
+      { flag_traits<T>::format(value) } -> std::convertible_to<std::string>;
+    };
 
 /**
- * @brief Structural NTTP wrapper for flag default values.
+ * @brief Structural NTTP wrapper for custom non-scalar flag default values.
+ *
+ * Accepts either default construction (yielding T{}) or a string literal parsed
+ * via flag_traits<T>::parse. Specialize flag_default<T> for custom compile-time
+ * default representations.
  *
  * @tparam T Flag value type.
  */
 template <typename T>
 struct flag_default {
+  static constexpr std::size_t MAX_LENGTH = 1024;
+
+  char raw[MAX_LENGTH]{};
+  std::size_t length{};
+  bool has_raw = false;
+
+  /**
+   * @brief Constructs a default-initialized value (yields T{}).
+   */
+  constexpr flag_default() noexcept = default;
+
+  /**
+   * @brief Constructs a custom flag default from a string literal parsed via
+   *        flag_traits<T>::parse.
+   *
+   * @tparam N Literal array size including null terminator.
+   *
+   * @param literal Null-terminated string literal.
+   */
+  template <std::size_t N>
+  consteval flag_default(const char (&literal)[N]) noexcept
+      : length(N - 1), has_raw(true) {
+    static_assert(N > 0, "Flag default string requires null terminator.");
+    static_assert(
+        N <= MAX_LENGTH, "Flag default string exceeds 1024-byte limit.");
+    std::copy_n(literal, N, raw);
+  }
+
+  /**
+   * @brief Converts the structural wrapper to the runtime flag type.
+   */
+  [[nodiscard]] T to_value() const {
+    if (!has_raw) return T{};
+    return flag_traits<T>::parse(std::string_view(raw, length));
+  }
+};
+
+/**
+ * @brief Structural NTTP wrapper specialization for arithmetic and enum types.
+ *
+ * @tparam T Arithmetic or enum flag value type.
+ */
+template <typename T>
+  requires(std::is_arithmetic_v<T> || std::is_enum_v<T>)
+struct flag_default<T> {
   T value{};
 
   /**
@@ -71,9 +561,9 @@ struct flag_default {
   /**
    * @brief Constructs a flag_default from a scalar value.
    *
-   * @param val Default scalar value.
+   * @param initial_value Default scalar value.
    */
-  constexpr flag_default(T val) noexcept : value(val) {}
+  constexpr flag_default(T initial_value) noexcept : value(initial_value) {}
 
   /**
    * @brief Converts the structural wrapper to the runtime flag type.
@@ -101,14 +591,14 @@ struct flag_default<std::string> {
    *
    * @tparam N Literal array size including null terminator.
    *
-   * @param str Null-terminated string literal.
+   * @param literal Null-terminated string literal.
    */
   template <std::size_t N>
-  consteval flag_default(const char (&str)[N]) noexcept : length(N - 1) {
+  consteval flag_default(const char (&literal)[N]) noexcept : length(N - 1) {
     static_assert(N > 0, "String default requires null terminator.");
     static_assert(
         N <= MAX_LENGTH, "String flag default exceeds 1024-byte limit.");
-    std::copy_n(str, N, value);
+    std::copy_n(literal, N, value);
   }
 
   /**
@@ -137,15 +627,15 @@ struct flag_default<std::chrono::duration<Rep, Period>> {
   /**
    * @brief Constructs a duration default from any convertible duration.
    *
-   * @param dur Source duration converted to Rep/Period.
+   * @param duration Source duration converted to Rep/Period.
    */
   template <typename OtherRep, typename OtherPeriod>
     requires std::convertible_to<
         std::chrono::duration<OtherRep, OtherPeriod>,
         std::chrono::duration<Rep, Period>>
   constexpr flag_default(
-      std::chrono::duration<OtherRep, OtherPeriod> dur) noexcept
-      : count(std::chrono::duration<Rep, Period>(dur).count()) {}
+      std::chrono::duration<OtherRep, OtherPeriod> duration) noexcept
+      : count(std::chrono::duration<Rep, Period>(duration).count()) {}
 
   /**
    * @brief Converts the stored tick count back to std::chrono::duration.
@@ -157,300 +647,13 @@ struct flag_default<std::chrono::duration<Rep, Period>> {
 };
 
 /**
- * @brief Parsed numeric/unit components for a duration string.
- */
-struct parsed_duration {
-  bool is_double = false;
-  std::int64_t int_value = 0;
-  double double_value = 0.0;
-  std::int64_t unit_num = 1;
-  std::int64_t unit_den = 1;
-};
-
-/**
- * @brief Snapshot of a flag's prior value and tier for RAII restoration.
- */
-struct override_snapshot {
-  std::string name;
-  std::any previous_value;
-  flag_tier previous_tier = flag_tier::DEFAULT;
-};
-
-/**
- * @brief Read-only summary of a registered flag descriptor.
- */
-struct flag_info {
-  std::string name;
-  std::string type_name;
-  std::string help;
-  std::string default_value_str;
-  std::string current_value_str;
-  bool is_bool = false;
-  flag_tier tier = flag_tier::DEFAULT;
-};
-
-/**
- * @brief Internal descriptor stored in the global flag registry table.
- */
-struct flag_descriptor {
-  std::string name;
-  std::string type_name;
-  std::string help;
-  std::string default_value_str;
-  bool is_bool = false;
-  flag_tier tier = flag_tier::DEFAULT;
-  void* storage = nullptr;
-  std::any (*snapshot_fn)(const void* storage) = nullptr;
-  void (*restore_fn)(void* storage, std::any&& value) noexcept = nullptr;
-  void (*parse_and_set_fn)(void* storage, std::string_view raw) = nullptr;
-  void (*set_typed_fn)(void* storage, std::any&& value) = nullptr;
-  void (*reset_fn)(void* storage) = nullptr;
-  std::string (*format_fn)(const void* storage) = nullptr;
-};
-
-/**
- * @brief Parses a case-insensitive boolean flag literal.
- */
-[[nodiscard]] bool parse_bool(std::string_view raw);
-
-/**
- * @brief Parses a finite floating-point flag literal.
- */
-[[nodiscard]] double parse_double(std::string_view raw);
-
-/**
- * @brief Parses a duration literal with ns, us, ms, s, m, or h suffix.
- */
-[[nodiscard]] parsed_duration parse_duration_parts(std::string_view raw);
-
-/**
- * @brief Formats a duration with its canonical unit suffix.
- */
-[[nodiscard]] std::string
-format_duration_parts(std::int64_t count, std::int64_t num, std::int64_t den);
-
-// Converts an integer tick count and unit ratio into Duration with bounds
-// checks.
-template <typename Duration, typename SourceDuration>
-[[nodiscard]] Duration _convert_duration_checked(SourceDuration source) {
-  const auto min_in_source =
-      std::chrono::duration_cast<SourceDuration>(Duration::min());
-  const auto max_in_source =
-      std::chrono::duration_cast<SourceDuration>(Duration::max());
-  if (source < min_in_source || source > max_in_source) {
-    throw std::invalid_argument("Duration flag value out of range.");
-  }
-  return std::chrono::duration_cast<Duration>(source);
-}
-
-// Converts parsed duration components to Duration for any supported unit.
-template <typename Duration, typename UnitRatio>
-[[nodiscard]] Duration _apply_duration_unit(const parsed_duration& parsed) {
-  if (parsed.is_double) {
-    const std::chrono::duration<double, UnitRatio> source(parsed.double_value);
-    const auto min_d =
-        std::chrono::duration<double, UnitRatio>(Duration::min());
-    const auto max_d =
-        std::chrono::duration<double, UnitRatio>(Duration::max());
-    if (source < min_d || source > max_d) {
-      throw std::invalid_argument("Duration flag value out of range.");
-    }
-    return std::chrono::round<Duration>(source);
-  }
-  return _convert_duration_checked<Duration>(
-      std::chrono::duration<std::int64_t, UnitRatio>(parsed.int_value));
-}
-
-/**
- * @brief Parses a string representation into typed flag value T.
- *
- * @tparam T Supported flag type.
- *
- * @param raw Raw string token to parse.
- *
- * @throws std::invalid_argument If raw is not valid for T.
- *
- * @return Parsed value of type T.
- */
-template <typename T>
-[[nodiscard]] T parse_flag_value(std::string_view raw) {
-  if constexpr (std::same_as<T, std::string>) {
-    return std::string(raw);
-  } else if constexpr (std::same_as<T, bool>) {
-    return parse_bool(raw);
-  } else if constexpr (std::same_as<T, double>) {
-    return parse_double(raw);
-  } else if constexpr (std::integral<T>) {
-    if (raw.empty()) {
-      throw std::invalid_argument("Empty integral flag value.");
-    }
-    T parsed{};
-    const char* begin = raw.data();
-    const char* end = raw.data() + raw.size();
-    const std::from_chars_result result = std::from_chars(begin, end, parsed);
-    if (result.ec != std::errc{} || result.ptr != end) {
-      throw std::invalid_argument(
-          "Invalid integral flag value: " + std::string(raw));
-    }
-    return parsed;
-  } else if constexpr (IS_CHRONO_DURATION_V<T>) {
-    const parsed_duration parts = parse_duration_parts(raw);
-    if (parts.unit_num == 1 && parts.unit_den == 1000000000LL) {
-      return _apply_duration_unit<T, std::nano>(parts);
-    }
-    if (parts.unit_num == 1 && parts.unit_den == 1000000LL) {
-      return _apply_duration_unit<T, std::micro>(parts);
-    }
-    if (parts.unit_num == 1 && parts.unit_den == 1000LL) {
-      return _apply_duration_unit<T, std::milli>(parts);
-    }
-    if (parts.unit_num == 1 && parts.unit_den == 1) {
-      return _apply_duration_unit<T, std::ratio<1>>(parts);
-    }
-    if (parts.unit_num == 60 && parts.unit_den == 1) {
-      return _apply_duration_unit<T, std::ratio<60>>(parts);
-    }
-    if (parts.unit_num == 3600 && parts.unit_den == 1) {
-      return _apply_duration_unit<T, std::ratio<3600>>(parts);
-    }
-    throw std::invalid_argument("Unsupported duration unit.");
-  }
-}
-
-/**
- * @brief Formats a typed flag value T into a human-readable string.
- */
-template <typename T>
-[[nodiscard]] std::string format_flag_value(const T& value) {
-  if constexpr (std::same_as<T, std::string>) {
-    return value;
-  } else if constexpr (std::same_as<T, bool>) {
-    return value ? "true" : "false";
-  } else if constexpr (std::same_as<T, double>) {
-    return std::format("{}", value);
-  } else if constexpr (std::integral<T>) {
-    return std::to_string(value);
-  } else if constexpr (IS_CHRONO_DURATION_V<T>) {
-    using period = typename T::period;
-    return format_duration_parts(
-        static_cast<std::int64_t>(value.count()),
-        static_cast<std::int64_t>(period::num),
-        static_cast<std::int64_t>(period::den));
-  }
-}
-
-/**
- * @brief Returns the canonical type name string for T.
- */
-template <typename T>
-[[nodiscard]] std::string flag_type_name() {
-  if constexpr (std::same_as<T, std::string>) {
-    return "string";
-  } else if constexpr (std::same_as<T, bool>) {
-    return "bool";
-  } else if constexpr (std::same_as<T, double>) {
-    return "double";
-  } else if constexpr (std::same_as<T, int>) {
-    return "int";
-  } else if constexpr (std::same_as<T, std::int64_t>) {
-    return "int64_t";
-  } else if constexpr (std::same_as<T, std::uint16_t>) {
-    return "uint16_t";
-  } else if constexpr (std::same_as<T, std::uint32_t>) {
-    return "uint32_t";
-  } else if constexpr (std::same_as<T, std::uint64_t>) {
-    return "uint64_t";
-  } else if constexpr (std::signed_integral<T>) {
-    return "int";
-  } else if constexpr (std::unsigned_integral<T>) {
-    return "uint";
-  } else if constexpr (IS_CHRONO_DURATION_V<T>) {
-    return "duration";
-  }
-}
-
-/**
- * @brief Registers a flag descriptor in the global synchronized table.
- *
- * @throws std::invalid_argument If name is empty.
- * @throws std::runtime_error    If another flag already uses the same name.
- */
-void register_flag(flag_descriptor descriptor);
-
-/**
- * @brief Unregisters a flag descriptor if its storage matches.
- */
-void unregister_flag(std::string_view name, const void* storage) noexcept;
-
-/**
- * @brief Returns sorted snapshots of all registered flag descriptors.
- */
-[[nodiscard]] std::vector<flag_info> list_flag_descriptors();
-
-/**
- * @brief Returns true if a flag with the given name is registered.
- */
-[[nodiscard]] bool has_flag(std::string_view name);
-
-/**
- * @brief Returns true if the registered flag has boolean type.
- *
- * @throws std::invalid_argument If name is not registered.
- */
-[[nodiscard]] bool is_bool_flag(std::string_view name);
-
-/**
- * @brief Resets all registered flags to their compiled default values/tiers.
- */
-void reset_all_flags();
-
-/**
- * @brief Sets a registered flag by parsing raw string at the given tier.
- *
- * @throws std::invalid_argument If name is unknown or raw fails to parse.
- */
-void set_flag_from_string(
-    std::string_view name, std::string_view raw, flag_tier tier);
-
-/**
- * @brief Sets a registered flag from raw string only if current tier is lower.
- *
- * @throws std::invalid_argument If name is unknown or raw fails to parse.
- */
-void apply_flag_if_lower_tier(
-    std::string_view name, std::string_view raw, flag_tier tier);
-
-/**
- * @brief Sets a typed override on a registered flag and returns its snapshot.
- *
- * @throws std::invalid_argument If name is unknown or value type mismatches.
- */
-[[nodiscard]] override_snapshot
-set_flag_override_typed(std::string_view name, std::any value);
-
-/**
- * @brief Sets a string-parsed override on a flag and returns its snapshot.
- *
- * @throws std::invalid_argument If name is unknown or raw fails to parse.
- */
-[[nodiscard]] override_snapshot
-set_flag_override_string(std::string_view name, std::string_view raw);
-
-/**
- * @brief Restores a flag's value and tier from a prior override snapshot.
- */
-void restore_flag_override(override_snapshot&& snapshot) noexcept;
-
-} // namespace flags_internal
-
-/**
  * @brief Declares and registers a typed command-line/config flag.
  *
  * Thread safety: Registration and override/parse mutations are internally
  * synchronized. Read access via operator()() and get() is lock-free and safe
  * after startup flag resolution completes.
  *
- * @tparam T       Supported flag value type.
+ * @tparam T       Supported flag value type (built-in or custom flag_traits).
  * @tparam Name    Unique compile-time flag name.
  * @tparam Default Compile-time default value.
  * @tparam Help    Human-readable description shown in --help output.
@@ -458,9 +661,9 @@ void restore_flag_override(override_snapshot&& snapshot) noexcept;
 template <
     typename T,
     fixed_string Name,
-    flags_internal::flag_default<T> Default,
+    flag_default<T> Default,
     fixed_string Help>
-  requires flags_internal::is_supported_flag_type<T>
+  requires is_supported_flag_type<T>
 class flag_registry {
 public:
   using value_type = T;
@@ -468,39 +671,54 @@ public:
   /**
    * @brief Constructs the flag storage and registers its descriptor globally.
    *
+   * @param location Source location where the flag was defined.
+   *
    * @throws std::runtime_error If another flag already registered Name.
    */
-  flag_registry() : _value(Default.to_value()) {
-    flags_internal::flag_descriptor descriptor;
-    descriptor.name = std::string(Name.view());
-    descriptor.type_name = flags_internal::flag_type_name<T>();
-    descriptor.help = std::string(Help.view());
-    descriptor.default_value_str = flags_internal::format_flag_value(_value);
-    descriptor.is_bool = std::same_as<T, bool>;
-    descriptor.tier = flags_internal::flag_tier::DEFAULT;
-    descriptor.storage = &_value;
-    descriptor.snapshot_fn = +[](const void* storage) -> std::any {
-      return std::any(*static_cast<const T*>(storage));
+  explicit flag_registry(
+      std::source_location location = std::source_location::current())
+      : _value(Default.to_value()) {
+    flags_internal::flag_descriptor descriptor{
+        .name = std::string(Name.view()),
+        .type_name = flag_traits<T>::type_name(),
+        .help = std::string(Help.view()),
+        .default_value = flag_traits<T>::format(_value),
+        .defined_at = location,
+        .is_bool = std::same_as<T, bool>,
+        .source = flags_internal::flag_value_source::DEFAULT,
+        .storage = std::any(&_value),
+        .snapshot = +[](const std::any& storage) -> std::any {
+          return std::any(*std::any_cast<T*>(storage));
+        },
+        .restore =
+            +[](std::any& storage, std::any&& value) noexcept {
+              T* const* target = std::any_cast<T*>(&storage);
+              T* typed = std::any_cast<T>(&value);
+              if (target != nullptr && typed != nullptr) {
+                **target = std::move(*typed);
+              }
+            },
+        .parse_and_set =
+            +[](std::any& storage, std::string_view raw) {
+              *std::any_cast<T*>(storage) = flag_traits<T>::parse(raw);
+            },
+        .set_typed =
+            +[](std::any& storage, std::any&& value) {
+              T* typed = std::any_cast<T>(&value);
+              if (typed == nullptr) {
+                throw std::invalid_argument("Flag override type mismatch.");
+              }
+              *std::any_cast<T*>(storage) = std::move(*typed);
+            },
+        .reset =
+            +[](std::any& storage) {
+              *std::any_cast<T*>(storage) = Default.to_value();
+            },
+        .format = +[](const std::any& storage) -> std::string {
+          return flag_traits<T>::format(*std::any_cast<T*>(storage));
+        },
     };
-    descriptor.restore_fn = +[](void* storage, std::any&& value) noexcept {
-      *static_cast<T*>(storage) = std::move(*std::any_cast<T>(&value));
-    };
-    descriptor.parse_and_set_fn = +[](void* storage, std::string_view raw) {
-      *static_cast<T*>(storage) = flags_internal::parse_flag_value<T>(raw);
-    };
-    descriptor.set_typed_fn = +[](void* storage, std::any&& value) {
-      T* typed = std::any_cast<T>(&value);
-      if (typed == nullptr) {
-        throw std::invalid_argument("Flag override type mismatch.");
-      }
-      *static_cast<T*>(storage) = std::move(*typed);
-    };
-    descriptor.reset_fn =
-        +[](void* storage) { *static_cast<T*>(storage) = Default.to_value(); };
-    descriptor.format_fn = +[](const void* storage) -> std::string {
-      return flags_internal::format_flag_value(*static_cast<const T*>(storage));
-    };
-    flags_internal::register_flag(std::move(descriptor));
+    _registration_id = flags_internal::register_flag(std::move(descriptor));
   }
 
   flag_registry(const flag_registry&) = delete;
@@ -511,7 +729,9 @@ public:
   /**
    * @brief Unregisters this flag descriptor if it still owns the entry.
    */
-  ~flag_registry() { flags_internal::unregister_flag(Name.view(), &_value); }
+  ~flag_registry() {
+    flags_internal::unregister_flag(Name.view(), _registration_id);
+  }
 
   /**
    * @brief Returns the flag's registered name.
@@ -539,6 +759,7 @@ public:
 
 private:
   T _value;
+  std::uint64_t _registration_id = 0;
 };
 
 } // namespace woof
