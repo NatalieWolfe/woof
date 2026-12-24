@@ -21,6 +21,10 @@ load(
     _WoofServerInfo = "WoofServerInfo",
     _woof_server = "woof_server",
 )
+load(
+    ":woof_service_client.bzl",
+    _woof_service_client = "woof_service_client",
+)
 
 WoofGrpcInfo = _WoofGrpcInfo
 WoofManifestInfo = _WoofManifestInfo
@@ -31,3 +35,4 @@ woof_manifest = _woof_manifest
 woof_node = _woof_node
 woof_node_type = _woof_node_type
 woof_server = _woof_server
+woof_service_client = _woof_service_client

@@ -2,7 +2,13 @@ load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_proto//proto:defs.bzl", "proto_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//service:defs.bzl", "woof_grpc", "woof_node", "woof_server")
+load(
+    "//service:defs.bzl",
+    "woof_grpc",
+    "woof_node",
+    "woof_server",
+    "woof_service_client",
+)
 load(":manifest.bzl", "manifest")
 load(":woof_server_analysis_test.bzl", "woof_server_analysis_test_suite")
 
@@ -100,5 +106,27 @@ cc_test(
         "//woof/errors:status",
         "//woof/testing:child_process",
         "@googletest//:gtest",
+    ],
+)
+
+woof_service_client(
+    name = "test_client",
+    server = ":test_server_bin",
+    service = ":node",
+)
+
+cc_test(
+    name = "woof_client_test",
+    size = "small",
+    srcs = ["woof_client_test.cc"],
+    deps = [
+        ":test_client",
+        "//woof/co:inline_scheduler",
+        "//woof/co:sync_wait",
+        "//woof/context:context_container",
+        "//woof/context:context_registry",
+        "//woof/flags",
+        "//woof/service:handler",
+        "@googletest//:gtest_main",
     ],
 )
