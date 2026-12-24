@@ -219,3 +219,49 @@ cc_test(
         "@grpc//:grpc++",
     ],
 )
+
+cc_library(
+    name = "server",
+    srcs = ["server.cc"],
+    hdrs = ["server.h"],
+    implementation_deps = [
+        ":credentials_provider",
+        ":grpc_bridge",
+        ":rpc_observer",
+        "//woof/co:event_engine_scheduler",
+        "//woof/co:sync_wait",
+        "//woof/context:context_registry",
+        "//woof/flags",
+        "//woof/flags:parser",
+        "@abseil-cpp//absl/log",
+        "@grpc//:grpc++",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":handler",
+        "//woof/co:scheduler",
+        "//woof/context:context_container",
+    ],
+)
+
+cc_test(
+    name = "server_test",
+    size = "small",
+    srcs = ["server_test.cc"],
+    deps = [
+        ":call_options",
+        ":grpc_bridge",
+        ":handler",
+        ":server",
+        "//woof/co:future",
+        "//woof/co:inline_scheduler",
+        "//woof/co:sleep",
+        "//woof/co:sync_wait",
+        "//woof/context",
+        "//woof/context:context_registry",
+        "//woof/flags",
+        "//woof/flags:scoped_override",
+        "@googletest//:gtest_main",
+        "@grpc//:grpc++",
+    ],
+)
