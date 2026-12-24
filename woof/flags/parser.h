@@ -9,29 +9,16 @@
 #include <vector>
 
 namespace woof {
-
 namespace flags_internal {
 
-/**
- * @brief Callback returning flag-name-to-raw-value overrides from a config.
- */
+// Callback returning flag-name-to-raw-value overrides from a config.
 using config_source_fn =
     std::move_only_function<std::unordered_map<std::string, std::string>()>;
 
-/**
- * @brief Registers a configuration flag source for Tier 2 resolution.
- *
- * @param source Callable returning flag overrides when invoked.
- *
- * @return Identifier that can be passed to unregister_config_source.
- */
+// Registers a configuration flag source for config-tier resolution.
 std::uint64_t register_config_source(config_source_fn source);
 
-/**
- * @brief Unregisters a previously registered configuration flag source.
- *
- * @param source_id Identifier returned by register_config_source.
- */
+// Unregisters a previously registered configuration flag source.
 void unregister_config_source(std::uint64_t source_id) noexcept;
 
 } // namespace flags_internal
