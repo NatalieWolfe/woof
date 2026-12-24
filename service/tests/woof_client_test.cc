@@ -38,7 +38,7 @@ TEST(WoofClientTest, RegistersHostFlagWithServerDefault) {
   }
   ASSERT_TRUE(host_flag.has_value());
   EXPECT_EQ(host_flag->type_name, "string");
-  EXPECT_EQ(host_flag->default_value_str, "service-tests:50051");
+  EXPECT_EQ(host_flag->default_value, "service-tests:50051");
 }
 
 TEST(WoofClientTest, DoesNotLinkServerHandlersOrConfig) {
