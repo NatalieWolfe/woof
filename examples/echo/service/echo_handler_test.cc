@@ -1,7 +1,7 @@
 #include "examples/echo/proto/example_service.pb.h"
 #include "examples/echo/proto/example_service.woof.h"
 #include "woof/errors/status.h"
-#include "woof/flags/flags.h"
+#include "woof/flags/scoped_override.h"
 #include "woof/testing/test_server.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"

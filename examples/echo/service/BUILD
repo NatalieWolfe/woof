@@ -36,7 +36,7 @@ cc_test(
         "//examples/echo/proto:example_service_cc_grpc",
         "//examples/echo/proto:example_service_cc_proto",
         "//woof/errors:status",
-        "//woof/flags",
+        "//woof/flags:scoped_override",
         "//woof/testing:test_server",
         "@googletest//:gtest_main",
     ],
